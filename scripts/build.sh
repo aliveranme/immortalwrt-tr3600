@@ -35,8 +35,15 @@ if [ -e "$root/.git" ] && [ "${ALLOW_DIRTY:-0}" != 1 ]; then
 	fi
 fi
 
-# Feeds must be updated and installed before defconfig: package selections
-# such as CONFIG_PACKAGE_luci only resolve once the feed indexes exist.
+# Feeds must be updated and installed before the final defconfig: package
+# selections such as CONFIG_PACKAGE_luci only resolve once the feed indexes
+# exist.  Seed .config first so feed metadata generation does not fall back
+# to an interactive menuconfig.
+{
+	printf 'CONFIG_HAVE_DOT_CONFIG=y\n'
+	cat configs/tr3600.config
+} > "$root/.config"
+
 if [ -n "${FEEDS_MIRROR:-}" ]; then
 	mirror=${FEEDS_MIRROR%/}
 	sed "s#https://github.com/#$mirror/https://github.com/#g" \
@@ -49,11 +56,11 @@ make -C "$root" -j"$jobs" DL_DIR="$dl" prereq
 "$root/scripts/feeds" update -a
 "$root/scripts/feeds" install -a
 
-cp configs/tr3600.config "$root/.config"
 make -C "$root" DL_DIR="$dl" defconfig
 for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	TARGET_ROOTFS_INITRAMFS TARGET_ROOTFS_INITRAMFS_SEPARATE \
-	TARGET_INITRAMFS_COMPRESSION_XZ TARGET_ROOTFS_SQUASHFS; do
+	TARGET_INITRAMFS_COMPRESSION_XZ TARGET_ROOTFS_SQUASHFS \
+	PACKAGE_luci PACKAGE_luci-i18n-base-zh-cn; do
 	grep -Fxq "CONFIG_$option=y" "$root/.config" || {
 		echo "Missing CONFIG_$option after defconfig" >&2
 		exit 1
