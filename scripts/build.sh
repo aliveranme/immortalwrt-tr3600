@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 root=${1:?usage: build.sh <source-tree>}
 jobs=${JOBS:-$(nproc)}
 
+root=$(cd "$root" && pwd)
+
 for tool in fdtget dumpimage cpio xz; do
 	command -v "$tool" >/dev/null || {
 		echo "Missing host tool: $tool" >&2
@@ -23,6 +25,12 @@ for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 		exit 1
 	}
 done
+
+# ImmortalWrt 25.12 builds with apk. Install every feed package so the
+# selected device packages resolve against the feed indexes.
+make -C "$root" -j"$jobs" prereq
+"$root/scripts/feeds" update -a
+"$root/scripts/feeds" install -a
 
 make -C "$root" -j"$jobs" download
 make -C "$root" -j"$jobs"
