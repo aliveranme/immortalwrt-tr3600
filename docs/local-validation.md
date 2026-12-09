@@ -23,6 +23,16 @@ git -C source log -1 --oneline     # must be the tr3600 commit
 git -C source status --short       # must be empty
 ```
 
+## Run the regressions
+
+```sh
+bash tests/run-all.sh
+```
+
+This covers preinit/overlay, fan trip selection, dual-slot upgrade and the
+recovery FIT checker. It needs `dtc`, `mkimage`, `fdtget`, `fdtput`,
+`dumpimage`, `cpio` and `xz`; CI installs them before running the suite.
+
 ## Clone and build
 
 ```sh

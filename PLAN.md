@@ -86,6 +86,7 @@ immortalwrt-tr3600/
 | P0 | 清理 WSL 残留 feeds 进程，确认基线 | 无残留进程；`immortalwrt-25.12` 快照文件完整 | 完成 |
 | P1 | 建立 fork 与 `tr3600` 分支 | 三个提交推送成功，12 文件/791 行 | 完成 |
 | P2 | 父仓库切换到子仓布局 | `.gitmodules`、gitlink、脚本、CI、文档更新 | 完成 |
+| P2b | 测试迁移、官方参考内容与二轮审查 | `tests/run-all.sh` 通过；`vendor/` 有来源/哈希/差异说明；补回 02_network 与 05_set_preinit_iface | 完成 |
 | P3 | WSL 完整构建 | `build.sh` 完成，`verify.sh` 通过 | 进行中 |
 | P4 | GitHub Actions | 工作流成功，artifact 与 Release 可下载 | 进行中 |
 | P5 | 实机验证 | 双槽、掉电回退、双频 Wi-Fi、风扇曲线 | 阻塞：设备已回原厂固件 |

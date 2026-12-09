@@ -8,6 +8,8 @@
 - `feeds.conf` pins every feed to a commit, not a moving branch.
 - `scripts/build.sh` updates and installs feeds before `make defconfig` and
   rejects a config missing any required option.
+- `tests/run-all.sh` covers preinit/overlay ownership, fan trip selection,
+  dual-slot upgrade and the recovery FIT checker.
 - `scripts/verify.sh` checks:
   - sysupgrade metadata target/board/supported devices;
   - CONTROL board name;

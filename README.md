@@ -126,6 +126,16 @@ needed, merges `upstream/openwrt-25.12` into `tr3600`, and checks that the
 recorded base commit is still an ancestor. The device tree and UBI layout
 must be revalidated against the new kernel and U-Boot behavior.
 
+## Tests
+
+```sh
+bash tests/run-all.sh
+```
+
+Runs the preinit, fan, sysupgrade and recovery regressions against the
+`source/` tree. They need the host tools listed above and do not touch flash.
+CI runs the same suite before every build.
+
 ## GitHub Actions
 
 `Build TR3600 firmware` runs on pushes touching project files and by
