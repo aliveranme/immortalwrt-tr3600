@@ -1,0 +1,5 @@
+[submodule "source"]
+	path = source
+	url = https://github.com/aliveranme/immortalwrt.git
+	branch = tr3600
+	shallow = true

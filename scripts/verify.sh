@@ -2,7 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-root=${1:?usage: verify.sh <source-tree>}
+root=${1:-source}
+[ -d "$root" ] || {
+	echo "Source tree '$root' not found. Run: git submodule update --init --depth 1" >&2
+	exit 1
+}
 host=$root/staging_dir/host/bin
 src=$root/target/linux/mediatek/filogic/base-files
 out=$root/bin/targets/mediatek/filogic

@@ -1,97 +1,149 @@
 # ImmortalWrt for Cudy TR3600 v1 (BE3600)
 
 Reproducible ImmortalWrt firmware for the Cudy TR3600 v1 (`R126`,
-MediaTek MT7987B). This repository keeps only the device delta on top of a
-pinned ImmortalWrt revision and builds it with GitHub Actions.
+MediaTek MT7987B). The device support lives directly in a vendored
+ImmortalWrt fork, pinned as the `source/` git submodule, and every image
+is built from that source by GitHub Actions.
 
-The commercial name is "BE3600"; the hardware model is **TR3600 v1**. Do not
-confuse it with Cudy TR3000 (MT7981B), which uses a different DSoC, flash
-layout and Wi-Fi hardware.
+The commercial name is "BE3600"; the hardware model is **TR3600 v1**. Do
+not confuse it with Cudy TR3000 (MT7981B), which uses a different DSoC,
+flash layout and Wi-Fi hardware.
 
-## Current status
+## Source model
 
-Implemented in `patches/device/0001-tr3600-device-support.patch`:
+`source/` points at `https://github.com/aliveranme/immortalwrt.git`,
+branch `tr3600`, which is based on ImmortalWrt `openwrt-25.12` commit
+`4cf71fbc63611efdfb7f1bf78c2c2b741ea175ce`. The branch carries three
+commits on top of that base:
 
-- MT7987B board DTS: CPU, SPI NAND/UBI, dual 2.5G Ethernet, MT7996E Wi-Fi,
-  LEDs, buttons, USB 3.0 and PWM fan.
-- TR3600 dual-slot layout: `kernel`/`kernel2`, `rootfs`/`rootfs2`,
-  shared `rootfs_data`, U-Boot environment in UBI.
-- Dual-slot upgrade script with free-LEB checks, read-back verification,
-  configuration staging and invalidation before switching slots.
-- Shared overlay ownership checks when the bootloader falls back to the
-  other slot.
-- Fan control: four PWM levels `0/128/192/255` (off/50%/75%/100%) and
-  active trips at 55/70/85 °C.
-- Persistent `/etc/config/tr3600-fan` UCI settings, validated in the range
-  30–110 °C and preserved by sysupgrade.
-- Device image rule, RAM recovery FIT and package requirements.
+1. `mediatek: add Cudy TR3600 v1 board support` — board DTS, LED setup,
+   UBI environment, image rule, RAM recovery FIT and the UBI rootfs
+   volume / boot parameter kernel changes.
+2. `mediatek: add TR3600 dual-slot upgrade and shared overlay handling` —
+   write/verify/switch, slot ownership markers, failsafe on ambiguous
+   overlay state.
+3. `mediatek: add TR3600 fan control service` — four PWM levels, 55/70/85
+   °C trips, UCI configuration preserved by sysupgrade.
 
-Not yet proven on hardware in this repository:
-
-- Cold-boot of this exact build and both Wi-Fi bands.
-- A real A/B upgrade, power-loss rollback and fan acoustic behavior.
-- First installation from the Cudy stock firmware. Use the vendor's
-  intermediate-firmware/TFTP procedure for that step.
+The parent repository records only the exact submodule commit. No device
+patch is applied at build time; upstream updates are merged into the
+`tr3600` branch and the parent commits the new pointer.
 
 ## Layout
 
 ```
-upstream.conf                 pinned ImmortalWrt branch and commit
-feeds.conf                    ImmortalWrt 25.12 feeds
+.gitmodules                   source submodule
+source/                       ImmortalWrt fork (branch tr3600)
+upstream.conf                 upstream/fork references and base commit
+feeds.conf                    pinned feed commits
 configs/tr3600.config         defconfig fragment for the one device
-patches/device/               TR3600 board and upgrade support
-scripts/fetch-upstream.sh     clone, pin and patch the source tree
-scripts/build.sh              configure and build the image
+scripts/build.sh              feeds, defconfig, download, build
 scripts/verify.sh             inspect and verify the produced images
+scripts/source-sync.sh        merge upstream into the tr3600 branch
+scripts/export-patch.sh       export the device commits as mail patches
 .github/workflows/build.yml   reproducible CI build and Release
-docs/                         design notes and hardware facts
+docs/                         hardware, verification, local validation
+PLAN.md                       phased plan and acceptance checklist
 ```
 
 ## Build on Linux
 
-Use a case-sensitive filesystem. WSL is suitable for local validation; Windows
-is the source-of-record working tree.
+Use a case-sensitive filesystem. WSL is suitable for local validation;
+Windows is the source-of-record working tree and must not receive build
+outputs.
 
 ```sh
-sudo apt-get install -y build-essential clang flex bison g++ gawk \
-  gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3 \
-  python3-setuptools python3-pyelftools rsync unzip zlib1g-dev file wget \
-  curl libelf-dev swig subversion time xsltproc patch perl bzip2 xz-utils \
-  zstd cpio util-linux device-tree-compiler u-boot-tools
+git clone --recurse-submodules --depth 1 \
+  https://github.com/aliveranme/immortalwrt-tr3600.git
+cd immortalwrt-tr3600
 
-bash scripts/fetch-upstream.sh "$HOME/immortalwrt-tr3600-build"
-JOBS=4 bash scripts/build.sh "$HOME/immortalwrt-tr3600-build"
-bash scripts/verify.sh "$HOME/immortalwrt-tr3600-build"
+sudo apt-get install -y build-essential clang flex bison g++ gawk \
+  gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+  python3 python3-setuptools python3-pyelftools rsync unzip zlib1g-dev \
+  file wget curl libelf-dev swig subversion time xsltproc patch perl \
+  bzip2 xz-utils zstd cpio util-linux device-tree-compiler u-boot-tools
+
+JOBS=4 bash scripts/build.sh source
+bash scripts/verify.sh source
 ```
 
-The build script copies the pinned config, runs `make defconfig`, rejects a
-config that did not select all required options, downloads sources and builds.
-It intentionally does not hide failures.
+`build.sh` refuses to build with uncommitted source changes unless
+`ALLOW_DIRTY=1` is set. It updates and installs feeds **before**
+`make defconfig`, so feed packages such as LuCI resolve correctly.
+
+### Mirrors, proxies and the download cache
+
+- `FEEDS_MIRROR=https://ghfast.top/` prefixes every GitHub feed URL. It
+  affects only the local `source/feeds.conf`, which is ignored by git.
+- `DL_DIR=/path/to/dl` reuses downloaded source archives; the default is
+  `source/dl`.
+- GitHub Actions restores and saves `source/dl` with `actions/cache`.
+- If WSL exports `http_proxy`/`https_proxy` pointing at a slow Windows
+  proxy, large GitHub clones can stall. Unset the proxy for the build or
+  add `github.com` to `NO_PROXY`.
+
+## Editing device support
+
+Windows and Linux edit the same tracked files inside `source/`:
+
+```sh
+cd source
+git switch tr3600          # first time: git switch -c tr3600 origin/tr3600
+# edit files
+git add <paths>
+git commit -m "mediatek: ..."
+git push origin tr3600
+cd ..
+git add source
+git commit -m "source: ..."
+git push
+```
+
+Use `git add <paths>` rather than `git add -A` when the source checkout
+was created with `core.autocrlf=false`; keeping the queue explicit avoids
+touching unrelated files.
+
+## Updating the upstream base
+
+```sh
+bash scripts/source-sync.sh
+# resolve conflicts inside source/, commit the merge
+bash scripts/build.sh source
+bash scripts/verify.sh source
+git add source
+git commit -m "source: merge ImmortalWrt openwrt-25.12"
+git push
+```
+
+`source-sync.sh` adds the ImmortalWrt remote, unshallows the submodule if
+needed, merges `upstream/openwrt-25.12` into `tr3600`, and checks that the
+recorded base commit is still an ancestor. The device tree and UBI layout
+must be revalidated against the new kernel and U-Boot behavior.
 
 ## GitHub Actions
 
-`Build TR3600 firmware` runs on pushes touching device files and by manual
-dispatch. It:
+`Build TR3600 firmware` runs on pushes touching project files and by
+manual dispatch. It:
 
-1. checks out this repository;
+1. checks out the project with the `source/` submodule;
 2. installs build dependencies;
-3. fetches the exact ImmortalWrt commit from `upstream.conf`;
-4. applies `patches/device/`;
-5. builds and verifies the image;
-6. uploads a workflow artifact;
-7. creates a Release on `main`.
+3. restores `source/dl` from the actions cache;
+4. builds and verifies the image;
+5. saves the download cache and uploads an artifact;
+6. creates a Release on `main`.
 
 The artifact contains the sysupgrade image, RAM recovery FIT, manifest and
 checksums. A workflow run does not flash your router.
 
 ## Flashing
 
-- Keep the Cudy stock recovery procedure available before changing firmware.
+- Keep the Cudy stock recovery procedure available before changing
+  firmware.
 - Replace the whole image through `sysupgrade`; do not write individual
   kernel/rootfs volumes by hand.
 - The legacy Cudy TFTP recovery path is **not** this repository's RAM FIT.
-- After a failed attempt, use the vendor recovery procedure and restore the
-  matching TR3600 v1 firmware.
+- After a failed attempt, use the vendor recovery procedure and restore
+  the matching TR3600 v1 firmware.
 
 ## Fan control
 
@@ -109,20 +161,26 @@ service tr3600-fan restart
 `enabled=0` leaves the device-tree defaults in effect. Kernel `step_wise`
 does not necessarily return the fan to 0 when the router cools down.
 
-## Updating the base
+## Current status
 
-`upstream.conf` is deliberately pinned. To rebase:
+Implemented and verified in source/CI:
 
-1. change `IMMORTALWRT_COMMIT`;
-2. regenerate `patches/device/0001-tr3600-device-support.patch` against the
-   new tree;
-3. rebuild and rerun all verification;
-4. only then publish a Release.
+- MT7987B board DTS, dual-slot UBI layout and image rule.
+- Dual-slot upgrade with read-back verification, capacity checks and
+  invalidation before switching slots.
+- Shared overlay ownership checks and failsafe on ambiguous boot state.
+- Fan service with four PWM levels, persistent UCI settings and
+  sysupgrade preservation.
+- Full-source build and artifact verification in GitHub Actions.
 
-Do not silently follow a moving branch. The device DTS and UBI layout must be
-validated against the exact kernel and U-Boot behavior in the pinned revision.
+Not yet proven on hardware:
+
+- Cold boot of this exact build and both Wi-Fi bands.
+- A real A/B upgrade, power-loss rollback and fan acoustics.
+- First installation from the Cudy stock firmware. Use the vendor's
+  intermediate-firmware/TFTP procedure for that step.
 
 ## License
 
-The patch and build scripts are provided under GPL-2.0. ImmortalWrt components
-keep their own licenses.
+The device support and build scripts are provided under GPL-2.0.
+ImmortalWrt components keep their own licenses.

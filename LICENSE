@@ -1,7 +1,7 @@
 SPDX-License-Identifier: GPL-2.0-only
 
-This repository's build scripts and device patch are distributed under the
+This repository's build scripts and device support are distributed under the
 GNU General Public License version 2 only, unless a file says otherwise.
 
-The ImmortalWrt source tree fetched by scripts/fetch-upstream.sh retains its
-own copyright notices and licenses. See the fetched tree for those terms.
+The ImmortalWrt source tree in the source/ submodule retains its own
+copyright notices and licenses. See the submodule for those terms.

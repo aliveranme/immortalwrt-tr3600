@@ -2,9 +2,12 @@
 
 ## Repository-level
 
-- `scripts/fetch-upstream.sh` checks out exactly `IMMORTALWRT_COMMIT`.
-- `git apply --check` accepts the device patch on that commit.
-- `scripts/build.sh` rejects a defconfig missing any required option.
+- The `source/` submodule is at the `tr3600` commit recorded by the parent
+  repository and the tree is clean.
+- `upstream.conf` records the base ImmortalWrt commit and the fork branch.
+- `feeds.conf` pins every feed to a commit, not a moving branch.
+- `scripts/build.sh` updates and installs feeds before `make defconfig` and
+  rejects a config missing any required option.
 - `scripts/verify.sh` checks:
   - sysupgrade metadata target/board/supported devices;
   - CONTROL board name;

@@ -12,32 +12,41 @@ not required and may be unavailable for the build.
 ## Validate the repository itself
 
 ```sh
-cd ~/immortalwrt-tr3600-repo
+cd ~/immortalwrt-tr3600
 bash -n scripts/build.sh
-bash -n scripts/fetch-upstream.sh
 bash -n scripts/verify.sh
-git apply --check ../immortalwrt-25.12/patches/device/0001-tr3600-device-support.patch
+bash -n scripts/source-sync.sh
+bash -n scripts/export-patch.sh
+
+git submodule status
+git -C source log -1 --oneline     # must be the tr3600 commit
+git -C source status --short       # must be empty
 ```
 
-## Validate against a pinned upstream tree
+## Clone and build
 
 ```sh
-bash scripts/fetch-upstream.sh "$HOME/immortalwrt-tr3600-build"
-cd "$HOME/immortalwrt-tr3600-build"
-git log -1 --oneline          # must be IMMORTALWRT_COMMIT
-git status --short            # only the applied patch
+git clone --recurse-submodules --depth 1 \
+  https://github.com/aliveranme/immortalwrt-tr3600.git \
+  ~/immortalwrt-tr3600
+cd ~/immortalwrt-tr3600
+
+JOBS=4 bash scripts/build.sh source
+bash scripts/verify.sh source
 ```
 
-Then build:
+`source/` is a shallow submodule; the build does not need upstream history.
+`scripts/source-sync.sh` is the only operation that unshallows it, and it
+downloads the upstream history on demand.
 
-```sh
-JOBS=4 bash ../immortalwrt-tr3600-repo/scripts/build.sh "$HOME/immortalwrt-tr3600-build"
-bash ../immortalwrt-tr3600-repo/scripts/verify.sh "$HOME/immortalwrt-tr3600-build"
-```
+If WSL exports `http_proxy`/`https_proxy` pointing at a slow Windows proxy,
+large GitHub clones can stall. Unset the proxy for the build or add
+`github.com` to `NO_PROXY`.
 
 ## Expected checks
 
-- `defconfig` contains `CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1=y`.
+- `defconfig` contains `CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1=y`
+  and the LuCI packages are present after `feeds install`.
 - The image metadata board is `cudy_tr3600-v1`.
 - The embedded DTB mentions `cudy,tr3600-v1`.
 - PWM fan levels are `0 128 192 255`.
