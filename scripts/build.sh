@@ -6,6 +6,7 @@
 # Environment:
 #   JOBS          parallel jobs (default: nproc)
 #   DL_DIR        download cache (default: <source-tree>/dl)
+#   DOWNLOAD_TIMEOUT  seconds per download attempt (default: 3600)
 #   FEEDS_MIRROR  optional prefix for https://github.com/ URLs, e.g.
 #                 https://ghfast.top/ ; useful when GitHub is slow
 #   ALLOW_DIRTY   1 to build with uncommitted changes in the source tree
@@ -67,15 +68,24 @@ for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	}
 done
 
+download() {
+	if command -v timeout >/dev/null 2>&1; then
+		timeout --kill-after=30 "${DOWNLOAD_TIMEOUT:-3600}" \
+			make -C "$root" -j"$jobs" DL_DIR="$dl" download
+	else
+		make -C "$root" -j"$jobs" DL_DIR="$dl" download
+	fi
+}
+
 for attempt in 1 2 3; do
-	if make -C "$root" -j"$jobs" DL_DIR="$dl" download; then
+	if download; then
 		break
 	fi
 	[ "$attempt" -lt 3 ] || {
 		echo "download failed after $attempt attempts" >&2
 		exit 1
 	}
-	echo "download attempt $attempt failed; retrying" >&2
+	echo "download attempt $attempt failed or timed out; retrying" >&2
 	sleep 5
 done
 

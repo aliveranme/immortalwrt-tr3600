@@ -6,10 +6,9 @@ not installed into the firmware.
 
 ## Provenance
 
-- Package: Cudy `Develop_files_for_TR3600` (TR3600 v1, board `R126`).
-- Intermediate firmware: Cudy `cudy_tr3600-v1-sysupgrade_260715.bin`
-  (13.5 MiB), the vendor image used to move between Cudy stock firmware and
-  a third-party image.
+- Cudy `Develop_files_for_TR3600` covers TR3600 1.0, board `R126`. [Cudy download center](https://www.cudy.com/zh-cn/pages/download-center/tr3600-1-0)
+- `cudy_tr3600-v1-sysupgrade_260715.bin` (13.5 MiB) is Cudy's intermediate
+  image for the stock web upgrade path.
 - Keep the files byte-identical to the vendor package when updating this
   directory.
 
@@ -39,19 +38,21 @@ not installed into the firmware.
   `R126.dts` but uses upstream bindings: `nvmem-cells`/`mac-base` instead of
   `mtd-mac-address`, a read-only `Factory`/`bdinfo`, an EEPROM nvmem cell,
   upstream thermal trips and the `tr3600-fan` service.
-- `999-ubi-add-configurable-rootdev.patch` is already applied in the
-  `source/` fork; the vendor copy is kept for provenance and review.
+- The fork carries the UBI and boot parameter kernel changes from
+  `999-ubi-add-configurable-rootdev.patch` in its kernel patch set.
 - The intermediate firmware is **not** built or repackaged by this project.
   It is kept so the recovery procedure can be reproduced without hunting for
   the vendor file.
 
 ## First installation and recovery
 
-Use Cudy's intermediate-firmware/TFTP procedure for the first move off the
-stock firmware. The intermediate image is for the vendor web/TFTP recovery
-path; it is not this project's sysupgrade image and must not be renamed or
-flashed as one. The repository's RAM recovery FIT is separate and is only
-booted from a compatible U-Boot.
+Use the vendor intermediate image in the TR3600 1.0 stock web interface.
+Use this project's sysupgrade image after the intermediate OpenWrt system
+boots. Returning to stock uses the matching Cudy stock download and Cudy's
+instructions. [Installation and recovery](../docs/upgrade.md)
+
+The intermediate image's default kernel DTB also provides board wiring
+evidence. [Hardware comparison](../docs/hardware.md#comparing-the-cudy-image-with-the-board-dts)
 
 ## Licensing
 

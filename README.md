@@ -5,9 +5,10 @@ MediaTek MT7987B). The device support lives directly in a vendored
 ImmortalWrt fork, pinned as the `source/` git submodule, and every image
 is built from that source by GitHub Actions.
 
-The commercial name is "BE3600"; the hardware model is **TR3600 v1**. Do
-not confuse it with Cudy TR3000 (MT7981B), which uses a different DSoC,
-flash layout and Wi-Fi hardware.
+Cudy labels the supported hardware **TR3600 1.0**. BE3600 is its Wi-Fi
+speed class. The R126 board uses a dual-core 2.0 GHz Cortex-A53 SoC,
+512 MiB DDR4, 256 MiB SPI-NAND, two 2.5 GbE ports and dual-band Wi-Fi 7.
+[Device specifications](docs/hardware.md)
 
 ## Documentation
 
@@ -19,8 +20,9 @@ flash layout and Wi-Fi hardware.
   power loss, recovery.
 - [docs/faq.md](docs/faq.md) — 小分区/大分区, ImageBuilder, fan and other
   common questions.
-- [docs/hardware.md](docs/hardware.md),
-  [docs/verification.md](docs/verification.md),
+- [docs/hardware.md](docs/hardware.md) gives the model identifiers, manufacturer
+  specifications, GPIO assignments and sources.
+- [docs/verification.md](docs/verification.md),
   [docs/local-validation.md](docs/local-validation.md).
 - [vendor/README.md](vendor/README.md) — Cudy reference package, hashes
   and licensing.
@@ -29,8 +31,9 @@ flash layout and Wi-Fi hardware.
 
 `source/` points at `https://github.com/aliveranme/immortalwrt.git`,
 branch `tr3600`, which is based on ImmortalWrt `openwrt-25.12` commit
-`4cf71fbc63611efdfb7f1bf78c2c2b741ea175ce`. The branch carries three
-commits on top of that base:
+`4cf71fbc63611efdfb7f1bf78c2c2b741ea175ce`. The initial device commits
+establish the board support, upgrade flow and fan service. Later commits
+carry fixes on the same branch.
 
 1. `mediatek: add Cudy TR3600 v1 board support` — board DTS, LED setup,
    UBI environment, image rule, RAM recovery FIT and the UBI rootfs
@@ -38,8 +41,8 @@ commits on top of that base:
 2. `mediatek: add TR3600 dual-slot upgrade and shared overlay handling` —
    write/verify/switch, slot ownership markers, failsafe on ambiguous
    overlay state.
-3. `mediatek: add TR3600 fan control service` — four PWM levels, 55/70/85
-   °C trips, UCI configuration preserved by sysupgrade.
+3. `mediatek: add TR3600 fan control service` — three PWM levels,
+   70/95 °C thresholds, 15 °C hysteresis, UCI configuration preserved by sysupgrade.
 
 The parent repository records only the exact submodule commit. No device
 patch is applied at build time; upstream updates are merged into the
@@ -169,48 +172,43 @@ checksums. A workflow run does not flash your router.
 
 ## Flashing
 
-- Keep the Cudy stock recovery procedure available before changing
-  firmware.
-- Replace the whole image through `sysupgrade`; do not write individual
-  kernel/rootfs volumes by hand.
-- The legacy Cudy TFTP recovery path is **not** this repository's RAM FIT.
-- After a failed attempt, use the vendor recovery procedure and restore
-  the matching TR3600 v1 firmware.
+Start with Cudy's TR3600 1.0 intermediate image in the stock web interface.
+Use this project's sysupgrade image after the intermediate OpenWrt system
+boots. Keep the matching stock recovery image available. [First installation and recovery](docs/upgrade.md)
 
 ## Fan control
 
-The fan has no tachometer. The only readable attribute is PWM duty.
+The stock-like `fand` daemon owns the fan state and keeps it off until
+70 °C (low speed), switching to 100% at 95 °C. It drops back at 55 °C and
+80 °C with 15 °C hysteresis.
 
 ```sh
-uci set tr3600-fan.fan.low='55'
-uci set tr3600-fan.fan.med='70'
-uci set tr3600-fan.fan.high='85'
-uci commit tr3600-fan
-service tr3600-fan restart
+uci set fan.info.low_speed_temp='70'
+uci set fan.info.high_speed_temp='95'
+uci set fan.info.hysteresis='15'
+uci commit fan
+service fan restart
 ```
 
-`low`, `med` and `high` must be strictly increasing and within 30–110 °C.
-`enabled=0` leaves the device-tree defaults in effect. Kernel `step_wise`
-does not necessarily return the fan to 0 when the router cools down.
+`low_speed_temp` and `high_speed_temp` must be ascending and within
+30–110 °C. `enabled=0` forces cooling state 0. [Fan curve](docs/hardware.md#fan-curve-and-thermal-limits)
 
 ## Current status
 
-Implemented and verified in source/CI:
+Implemented in source:
 
 - MT7987B board DTS, dual-slot UBI layout and image rule.
 - Dual-slot upgrade with read-back verification, capacity checks and
   invalidation before switching slots.
 - Shared overlay ownership checks and failsafe on ambiguous boot state.
-- Fan service with four PWM levels, persistent UCI settings and
+- Fan service with the stock PWM0 three-level `fand` model
+  (70/95 °C, 15 °C hysteresis), persistent UCI settings and
   sysupgrade preservation.
-- Full-source build and artifact verification in GitHub Actions.
+- Full-source GitHub Actions workflow with regression tests and image verification.
 
-Not yet proven on hardware:
-
-- Cold boot of this exact build and both Wi-Fi bands.
-- A real A/B upgrade, power-loss rollback and fan acoustics.
-- First installation from the Cudy stock firmware. Use the vendor's
-  intermediate-firmware/TFTP procedure for that step.
+Hardware acceptance tracks cold boot, both Wi-Fi bands, Ethernet and USB,
+fan response, first installation, A/B upgrades and recovery after power
+loss. [Verification checklist](docs/verification.md#hardware-level-requires-the-router)
 
 ## License
 

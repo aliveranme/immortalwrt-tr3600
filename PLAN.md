@@ -32,9 +32,8 @@
 
 ### D2 构建顺序
 
-`feeds update/install` → 复制 `configs/tr3600.config` → `make defconfig` →
-`make download`（带重试）→ `make`。feeds 必须在 defconfig 之前，否则 luci 等
-feed 包的选择会被丢弃。
+先用配置片段执行一次 `make defconfig` 以确定目标，再检查主机依赖并更新、安装 feeds。
+feeds 就绪后重新复制配置片段并执行最终 `make defconfig`，确保保留 LuCI 等包，然后下载和构建。
 
 ### D3 可复现性
 
@@ -87,6 +86,7 @@ immortalwrt-tr3600/
 | P1 | 建立 fork 与 `tr3600` 分支 | 三个提交推送成功，12 文件/791 行 | 完成 |
 | P2 | 父仓库切换到子仓布局 | `.gitmodules`、gitlink、脚本、CI、文档更新 | 完成 |
 | P2b | 测试迁移、官方参考内容与二轮审查 | `tests/run-all.sh` 通过；`vendor/` 有来源/哈希/差异说明；补回 02_network 与 05_set_preinit_iface | 完成 |
+| P2c | 核对 TR3600 1.0 型号、规格与板级驱动 | 比对 Cudy 数据表和中间固件默认 DTB，验证按键、PHY、温控和镜像检查 | 源码验收通过 |
 | P3 | WSL 完整构建 | `build.sh` 完成，`verify.sh` 通过 | 进行中 |
 | P4 | GitHub Actions | 工作流成功，artifact 与 Release 可下载 | 进行中 |
 | P5 | 实机验证 | 双槽、掉电回退、双频 Wi-Fi、风扇曲线 | 阻塞：设备已回原厂固件 |
@@ -94,13 +94,13 @@ immortalwrt-tr3600/
 
 ## 4. 实机验证清单（P5）
 
-1. 记录 U-Boot 版本、当前槽位、`ubinfo -a`。
-2. 从原厂中间固件刷入，确认首次启动进入 OpenWrt。
-3. 2.4 GHz / 5 GHz 分别关联客户端，记录驱动与固件版本。
-4. 连续两次 A/B 升级，确认槽位切换与 `rootfs_data` 配置保留。
-5. 升级写入过程中断电，确认 U-Boot 回退到旧槽且配置不被污染。
-6. 满载升温，记录 55/70/85 °C 各档 PWM 与噪声；静置观察 `step_wise` 不回零。
-7. 记录每一步的镜像 SHA-256 和串口日志。
+1. 记录机型标签、U-Boot 版本、当前槽位和 `ubinfo -a`。
+2. 从中间固件进入 OpenWrt 后，核对板型、在线 CPU 数和可用内存。
+3. 测试 LAN/WAN 的 2.5G 链路、USB 3.0 和 Reset/Mode 事件。
+4. 分别关联 2.4 GHz 和 5 GHz 客户端，记录驱动、固件和链路状态。
+5. 验证 A/B 双向切换及配置保留。分别记录卷写入和环境写入阶段中断后的启动行为。
+6. 记录 55/70/85 °C 各档 PWM、迟滞和降温后的状态。
+7. 保存每轮的镜像 SHA-256 和串口日志。
 
 ## 5. 风险
 

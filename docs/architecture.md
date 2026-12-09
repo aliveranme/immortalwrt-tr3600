@@ -1,13 +1,12 @@
 # Firmware architecture
 
-This note describes how the TR3600 v1 firmware is put together: flash
-layout, boot chain, dual-slot state, overlay ownership, fan control,
-network and Wi-Fi.
+This guide describes the TR3600 v1 boot chain, flash layout, network
+mapping and thermal control. [Device model and hardware specifications](hardware.md)
 
 ## Flash layout
 
-The vendor partition table (also used by this port) covers 240 MiB of the
-SPI NAND. The chip is 256 MiB; the remainder is NMBM bad-block reserve.
+The vendor MTD table describes 240 MiB of the 256 MiB SPI NAND. The
+remaining 16 MiB lie outside the named partitions in this table.
 
 | MTD | Offset | Size | Name | Notes |
 | --- | --- | --- | --- | --- |
@@ -23,23 +22,23 @@ SPI NAND. The chip is 256 MiB; the remainder is NMBM bad-block reserve.
 
 ## UBI layout
 
-LEB size is 126,976 bytes (124 KiB). The vendor `ubinfo -a` reports
-1858 LEBs total, 38 reserved physical eraseblocks and 101 free LEBs at the
-factory layout. Volume IDs are stable and used by `fw_env.config`.
+The vendor `ubinfo -a` sample reports 124 KiB per LEB, 1858 LEBs total,
+38 reserved physical eraseblocks and 101 free LEBs. These volume IDs are
+from that sample. The firmware locates the environment volume by name.
 
 | Volume | ID | LEBs | Size | Purpose |
 | --- | --- | --- | --- | --- |
-| `u-boot-env` | 0 | 9 | 1.0 MiB | dual-slot state, `fw_env.config` uses 512 KiB |
-| `kernel` | 1 | 30 | 3.6 MiB | slot 0 FIT kernel |
-| `kernel2` | 2 | 30 | 3.6 MiB | slot 1 FIT kernel |
-| `rootfs` | 3 | 244 | 29.5 MiB | slot 0 squashfs |
-| `rootfs2` | 4 | 245 | 29.6 MiB | slot 1 squashfs |
+| `u-boot-env` | 0 | 9 | 1.09 MiB | dual-slot state, `fw_env.config` uses 512 KiB |
+| `kernel` | 1 | 30 | 3.63 MiB | slot 0 FIT kernel |
+| `kernel2` | 2 | 30 | 3.63 MiB | slot 1 FIT kernel |
+| `rootfs` | 3 | 244 | 29.55 MiB | slot 0 squashfs |
+| `rootfs2` | 4 | 245 | 29.67 MiB | slot 1 squashfs |
 | `rootfs_data` | 5 | 1157 | 140.1 MiB | shared overlay and configuration |
 
-The exact sizes move after upgrades: `ubirsvol` grows or shrinks the
-target slot within the free LEBs plus what the other slot can release.
-`rootfs_data` is shared by both slots and is never reformatted by a normal
-upgrade.
+When UBI space is tight, the upgrade may shrink one volume of the
+inactive slot before growing the other volume of that same slot.
+`rootfs_data` stays shared. First boot can reset its overlay contents
+according to the slot marker and ownership checks below.
 
 ## Boot chain
 
@@ -59,7 +58,8 @@ boot_param.boot_rootfs_part=rootfs2
 boot_param.upgrade_kernel_part=kernel
 boot_param.upgrade_rootfs_part=rootfs
 boot_param.env_part=u-boot-env
-boot_param.dual_boot=Y
+boot_param.rootfs_data_part=rootfs_data
+boot_param.dual_boot
 boot_param.boot_image_slot=1
 boot_param.upgrade_image_slot=0
 ```
@@ -71,17 +71,16 @@ vendor patch `999-ubi-add-configurable-rootdev.patch`, applied in the
 
 ## Dual-slot state
 
-Two variables in the U-Boot environment decide what runs:
+The U-Boot environment records the selected slot and validity flags.
 
 - `dual_boot.current_slot`: 0 or 1.
 - `dual_boot.slot_0_invalid`, `dual_boot.slot_1_invalid`: 1 means the slot
   must not be selected.
 
-The upgrade script writes the **inactive** slot and only switches
-`current_slot` after both volumes have been written and verified. The
-destination slot is marked invalid before any volume is touched, so a
-power loss cannot leave a half-written slot selectable. See
-[upgrade.md](upgrade.md) for the full sequence.
+The upgrade script persists the destination invalid flag before writing
+its volumes. It requests the slot switch after both volume writes pass
+read-back verification. Power-loss behavior also depends on U-Boot's
+environment recovery. [Upgrade and rollback procedure](upgrade.md)
 
 ## Shared overlay ownership
 
@@ -111,8 +110,8 @@ preinit instead of booting with ambiguous state.
 
 ## Fan and thermal control
 
-The fan has no tachometer. PWM channel 1 runs at 20 kHz and GPIO 6
-enables the 3.3 V rail through a fixed regulator.
+PWM channel 1 runs at 20 kHz and GPIO 6 enables the 3.3 V regulator. The
+firmware exposes PWM duty and cooling state.
 
 Upstream `mt7987.dtsi` defines four active trips:
 
@@ -123,12 +122,11 @@ Upstream `mt7987.dtsi` defines four active trips:
 | `active-med` | 70 °C | fan level 2 (75%) |
 | `active-low` | 55 °C | fan level 1 (50%) |
 
-The board DTS overrides the three fan trips and leaves `active-hot` for
-CPU throttling. `tr3600-fan` reads `/etc/config/tr3600-fan`, selects the
-**three coolest active trips by temperature** (so it does not depend on
-trip indices), and writes the requested temperatures. `enabled=0` leaves
-the device-tree values in effect. The configuration is kept across
-sysupgrade by `/lib/upgrade/keep.d/tr3600-fan`.
+The board DTS overrides the three fan trips. The service validates the
+complete configuration before writing any threshold and selects trips
+through their `pwm-fan` cooling bindings. `enabled=0` skips runtime
+overrides. Reboot with overrides disabled to restore the DTS defaults.
+`/lib/upgrade/keep.d/tr3600-fan` preserves the configuration on sysupgrade.
 
 The kernel `step_wise` governor does not necessarily return the fan to
 level 0 after the router cools down; a low duty cycle after cooling is
@@ -138,18 +136,18 @@ expected.
 
 | GMAC | PHY | Role | MAC |
 | --- | --- | --- | --- |
-| `gmac0` | RTL8221B, MDIO address 1, reset GPIO 42 | WAN (`eth0`) | bdinfo `0xde00` + 1 |
+| `gmac0` | RTL8221B, C45 address 1, reset GPIO 42 | WAN (`eth0`) | bdinfo `0xde00` + 1 |
 | `gmac1` | internal 2.5G PHY, C45 address 15 | LAN (`eth1`) | bdinfo `0xde00` |
 
 `02_network` maps `eth1` to LAN and `eth0` to WAN for
 `cudy,tr3600-v1`; `05_set_preinit_iface` brings up `eth1` for failsafe.
-The RTL8221 node accepts both `ethernet-phy-id001c.c849` and the
-`ethernet-phy-id4f51.ea19` fallback and uses the vendor reset delays.
+The WAN PHY is probed through Clause 45 MDIO as in the Cudy kernel DTB.
+The active-low reset uses 100 ms assertion and 120 ms deassertion delay.
 
 ## Wi-Fi
 
-The MT7996E is on PCIe0. The board resets it with GPIO 38 (active high),
-matching the upstream MT7987 reference boards. Calibration data comes
+The MT7990 radio is on PCIe0. The board resets it with GPIO 38 (active
+high), matching the upstream MT7987 reference boards. Calibration data comes
 from the read-only `Factory` partition at offset 0 (`0x1e00` bytes).
 The 2.4 GHz band shares the LAN/base MAC; the 5 GHz band uses base + 2.
 Both bands use `kmod-mt7996e` and the MT7990 firmware.

@@ -21,6 +21,7 @@ manifests=("$out"/*.manifest)
 [[ ${#recovery[@]} -eq 1 && -s ${recovery[0]} ]]
 [[ ${#manifests[@]} -eq 1 && -s ${manifests[0]} ]]
 cmp "${recovery[0]}" "${recovery[0]%-ram-recovery.itb}-initramfs-kernel.bin"
+bash tests/check-recovery.sh "${recovery[0]}"
 
 image=${images[0]}
 "$host/fwtool" -i "$tmp/meta.json" "$image"
@@ -37,51 +38,70 @@ dir=sysupgrade-cudy_tr3600-v1
 tar xOf "$image" "$dir/kernel" > "$tmp/kernel"
 tar xOf "$image" "$dir/root" > "$tmp/root"
 
-conf=$("$host/fdtget" "$tmp/kernel" /configurations default)
-node=$("$host/fdtget" "$tmp/kernel" "/configurations/$conf" fdt)
-"$host/fdtget" -l "$tmp/kernel" /images > "$tmp/nodes"
+conf=$(fdtget "$tmp/kernel" /configurations default)
+node=$(fdtget "$tmp/kernel" "/configurations/$conf" fdt)
+fdtget -l "$tmp/kernel" /images > "$tmp/nodes"
 index=$(awk -v n="$node" '$0 == n {print NR-1; found=1} END {exit !found}' "$tmp/nodes")
-"$host/dumpimage" -T flat_dt -p "$index" -o "$tmp/board.dtb" "$tmp/kernel" >/dev/null
-[[ " $("$host/fdtget" -t s "$tmp/board.dtb" / compatible) " == *" cudy,tr3600-v1 "* ]]
+board_dtb=$tmp/board.dtb
+dumpimage -T flat_dt -p "$index" -o "$board_dtb" "$tmp/kernel" >/dev/null
 
-levels=$("$host/fdtget" -t i "$tmp/board.dtb" /pwm-fan cooling-levels | tr '\n' ' ')
-[[ $levels == "0 128 192 255 " ]]
-for pair in active-low:55000 active-med:70000 active-high:85000 active-hot:117000; do
+check_dtb_property() {
+	local type=$1 path=$2 property=$3 expected=$4 actual
+	actual=$(fdtget -t "$type" "$board_dtb" "$path" "$property")
+	[[ $actual == "$expected" ]] || {
+		printf 'DTB %s %s: expected %s, got %s\n' "$path" "$property" "$expected" "$actual" >&2
+		exit 1
+	}
+}
+
+check_dtb_property s / model 'Cudy TR3600 v1'
+check_dtb_property s / compatible 'cudy,tr3600-v1 mediatek,mt7987b mediatek,mt7987'
+cpu_nodes=$(fdtget -l "$board_dtb" /cpus | awk '/^cpu@/ {print}')
+[[ $cpu_nodes == $'cpu@0\ncpu@1' ]] || {
+	echo "Expected two CPU nodes for MT7987B, found: $cpu_nodes" >&2
+	exit 1
+}
+check_dtb_property x /memory reg '0 40000000 0 20000000'
+check_dtb_property s /soc/ethernet@15100000/mdio-bus/phy@1 compatible \
+	ethernet-phy-ieee802.3-c45
+check_dtb_property x /gpio-keys-polled/button-mode linux,code 100
+check_dtb_property x /gpio-keys-polled/button-reset linux,code 198
+pwm_phandle=$(fdtget -t x "$board_dtb" /soc/pwm@10048000 phandle)
+check_dtb_property x /pwm-fan pwms "$pwm_phandle 0 c350"
+
+check_dtb_property i /pwm-fan cooling-levels '0 128 255'
+for pair in active-hot:117000; do
 	trip=${pair%:*}
 	value=${pair##*:}
-	got=$("$host/fdtget" -t i "$tmp/board.dtb" \
-		"/thermal-zones/cpu-thermal/trips/$trip" temperature) || {
-		echo "Missing thermal trip: $trip" >&2
-		exit 1
-	}
-	[ "$got" = "$value" ] || {
-		echo "Trip $trip: expected $value, got $got" >&2
-		exit 1
-	}
+	check_dtb_property i "/thermal-zones/cpu-thermal/trips/$trip" temperature "$value"
 done
 
 for file in lib/upgrade/cudy-tr3600.sh lib/upgrade/platform.sh \
 	lib/preinit/79_cudy_tr3600_overlay lib/preinit/81_cudy_tr3600_owner \
 	etc/board.d/01_leds etc/board.d/02_network \
-	etc/init.d/tr3600-fan etc/config/tr3600-fan \
-	lib/upgrade/keep.d/tr3600-fan; do
+	etc/init.d/fan etc/config/fan usr/bin/fand \
+	lib/upgrade/keep.d/fan; do
 	"$host/unsquashfs4" -cat "$tmp/root" "$file" | cmp "$src/$file" -
 done
 "$host/unsquashfs4" -cat "$tmp/root" lib/preinit/05_set_preinit_iface |
 	cmp "$root/target/linux/mediatek/base-files/lib/preinit/05_set_preinit_iface" -
-"$host/unsquashfs4" -ll "$tmp/root" | grep -Fq 'etc/rc.d/S95tr3600-fan' || {
-	echo "tr3600-fan is not enabled in /etc/rc.d" >&2
+"$host/unsquashfs4" -ll "$tmp/root" etc/rc.d/S99fan > "$tmp/fan-link"
+grep -Fq 'etc/rc.d/S99fan -> ../init.d/fan' "$tmp/fan-link" || {
+	echo "fan is not enabled in /etc/rc.d" >&2
 	exit 1
 }
 
-for artifact in "$image" "${recovery[0]}"; do
-	grep -Fq " ${artifact##*/} " <<<" $(cat "$out/sha256sums") " || {
+for artifact in "$image" "${recovery[0]}" "${manifests[0]}"; do
+	awk -v name="${artifact##*/}" 'substr($0, 67) == name {found=1} END {exit !found}' \
+		"$out/sha256sums" || {
 		echo "checksum entry missing for ${artifact##*/}" >&2
 		exit 1
 	}
 done
 for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
-	kmod-hwmon-pwmfan kmod-usb3 luci luci-i18n-base-zh-cn; do
+	kmod-hwmon-pwmfan kmod-usb3 kmod-usb-storage kmod-usb-storage-uas \
+	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 block-mount usbutils ethtool \
+	pciutils luci luci-i18n-base-zh-cn; do
 	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}"
 done
 (cd "$out" && sha256sum -c sha256sums --ignore-missing)
