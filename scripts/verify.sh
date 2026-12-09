@@ -62,10 +62,17 @@ done
 
 for file in lib/upgrade/cudy-tr3600.sh lib/upgrade/platform.sh \
 	lib/preinit/79_cudy_tr3600_overlay lib/preinit/81_cudy_tr3600_owner \
+	etc/board.d/01_leds etc/board.d/02_network \
 	etc/init.d/tr3600-fan etc/config/tr3600-fan \
 	lib/upgrade/keep.d/tr3600-fan; do
 	"$host/unsquashfs4" -cat "$tmp/root" "$file" | cmp "$src/$file" -
 done
+"$host/unsquashfs4" -cat "$tmp/root" lib/preinit/05_set_preinit_iface |
+	cmp "$root/target/linux/mediatek/base-files/lib/preinit/05_set_preinit_iface" -
+"$host/unsquashfs4" -ll "$tmp/root" | grep -Fq 'etc/rc.d/S95tr3600-fan' || {
+	echo "tr3600-fan is not enabled in /etc/rc.d" >&2
+	exit 1
+}
 
 for artifact in "$image" "${recovery[0]}"; do
 	grep -Fq " ${artifact##*/} " <<<" $(cat "$out/sha256sums") " || {

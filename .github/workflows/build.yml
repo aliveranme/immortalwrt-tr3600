@@ -8,6 +8,7 @@ on:
       - "configs/**"
       - "feeds.conf"
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/build.yml"
       - "upstream.conf"
       - ".gitmodules"
@@ -33,9 +34,6 @@ jobs:
       - name: Check out source
         run: git submodule update --init --depth 1
 
-      - name: Test fan control
-        run: bash scripts/test-fan.sh
-
       - name: Show source pin
         run: |
           . ./upstream.conf
@@ -54,6 +52,9 @@ jobs:
             python3-pyelftools python3-setuptools rsync subversion swig \
             time u-boot-tools unzip util-linux wget xsltproc xz-utils zlib1g-dev \
             zstd
+
+      - name: Test TR3600 regressions
+        run: bash tests/run-all.sh
 
       - name: Restore download cache
         uses: actions/cache/restore@v4

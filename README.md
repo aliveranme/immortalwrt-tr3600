@@ -41,6 +41,8 @@ scripts/build.sh              feeds, defconfig, download, build
 scripts/verify.sh             inspect and verify the produced images
 scripts/source-sync.sh        merge upstream into the tr3600 branch
 scripts/export-patch.sh       export the device commits as mail patches
+tests/                        preinit, fan, upgrade and recovery regressions
+vendor/                       Cudy reference package (not built)
 .github/workflows/build.yml   reproducible CI build and Release
 docs/                         hardware, verification, local validation
 PLAN.md                       phased plan and acceptance checklist
