@@ -46,9 +46,18 @@ index=$(awk -v n="$node" '$0 == n {print NR-1; found=1} END {exit !found}' "$tmp
 
 levels=$("$host/fdtget" -t i "$tmp/board.dtb" /pwm-fan cooling-levels | tr '\n' ' ')
 [[ $levels == "0 128 192 255 " ]]
-for trip in active-low active-med active-high; do
-	"$host/fdtget" -t i "$tmp/board.dtb" \
-		"/thermal-zones/cpu-thermal/trips/$trip" temperature >/dev/null
+for pair in active-low:55000 active-med:70000 active-high:85000 active-hot:117000; do
+	trip=${pair%:*}
+	value=${pair##*:}
+	got=$("$host/fdtget" -t i "$tmp/board.dtb" \
+		"/thermal-zones/cpu-thermal/trips/$trip" temperature) || {
+		echo "Missing thermal trip: $trip" >&2
+		exit 1
+	}
+	[ "$got" = "$value" ] || {
+		echo "Trip $trip: expected $value, got $got" >&2
+		exit 1
+	}
 done
 
 for file in lib/upgrade/cudy-tr3600.sh lib/upgrade/platform.sh \

@@ -11,6 +11,7 @@ on:
       - ".github/workflows/build.yml"
       - "upstream.conf"
       - ".gitmodules"
+      - "source"
 
 permissions:
   contents: write
@@ -24,11 +25,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
-      - name: Check out project and source
+      - name: Check out project
         uses: actions/checkout@v4
         with:
-          submodules: recursive
           fetch-depth: 1
+
+      - name: Check out source
+        run: git submodule update --init --depth 1
+
+      - name: Test fan control
+        run: bash scripts/test-fan.sh
 
       - name: Show source pin
         run: |

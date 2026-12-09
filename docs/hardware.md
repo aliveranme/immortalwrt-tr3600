@@ -14,6 +14,10 @@ Source: Cudy's `Develop_files_for_TR3600` package and live-device checks.
 - Wi-Fi: MT7996E, MT7990 firmware; both bands use one driver.
 - Fan: PWM channel 1, 50 µs period (20 kHz), GPIO 6 enables the 3.3 V rail.
 - Fan feedback: no tachometer; only PWM duty is readable.
+- Fan trips: `active-low`/`active-med`/`active-high` (55/70/85 °C) drive
+  PWM levels 1/2/3; the hottest active trip (`active-hot`, 117 °C) stays
+  bound to CPU throttling. `tr3600-fan` selects the three coolest active
+  trips by temperature, so the mapping does not depend on trip indices.
 
 ## Upgrade invariants
 
