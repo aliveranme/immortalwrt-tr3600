@@ -15,20 +15,15 @@ by the Cudy TFTP recovery tool.
 
 ## First installation from Cudy stock firmware
 
-The vendor intermediate firmware is kept at
-`vendor/Develop_files_for_TR3600/Intermediate firmware/`. Use Cudy's
-documented intermediate-firmware/TFTP procedure for the first move off
-the stock firmware. That procedure is vendor-specific and has not been
-re-verified in this repository.
+From the Cudy web interface for **TR3600 1.0**, upload Cudy's
+`cudy_tr3600-v1-sysupgrade_260715.bin` and wait for the intermediate OpenWrt
+firmware to boot. Then use OpenWrt sysupgrade with this project's image.
+Keep the matching Cudy stock recovery file available. This installation
+sequence is described in the upstream submission and remains a hardware
+acceptance item for this port. [Vendor reference](../vendor/README.md) · [OpenWrt submission](https://github.com/openwrt/openwrt/pull/24581)
 
-- Keep the matching Cudy stock firmware and the vendor recovery procedure
-  available before starting.
-- Do not rename this project's sysupgrade image to the vendor recovery
-  name, and do not flash it through the vendor web UI.
-- The RAM recovery FIT is for a compatible U-Boot, not for the vendor web
-  recovery page.
-- After the first OpenWrt boot, verify the board name, slots and volumes
-  before the first sysupgrade:
+Check the board name, slots and volumes on the intermediate firmware
+before proceeding.
 
 ```sh
 cat /tmp/sysinfo/board_name          # cudy,tr3600-v1
@@ -39,11 +34,13 @@ fw_printenv dual_boot.current_slot dual_boot.slot_0_invalid dual_boot.slot_1_inv
 
 ## sysupgrade
 
-Copy the sysupgrade image to the router, test it, then upgrade:
+Copy the sysupgrade image to the router and proceed only if the image
+test passes. `sysupgrade -T` checks the image. The actual upgrade checks
+the attached volumes, boot parameters and live UBI capacity.
 
 ```sh
-sysupgrade -T /tmp/openwrt-...-sysupgrade.bin
-sysupgrade /tmp/openwrt-...-sysupgrade.bin
+sysupgrade -T /tmp/openwrt-...-sysupgrade.bin &&
+    sysupgrade /tmp/openwrt-...-sysupgrade.bin
 ```
 
 The configuration in `/etc/config` is preserved by default; the fan
@@ -51,25 +48,24 @@ configuration is explicitly kept by
 `/lib/upgrade/keep.d/tr3600-fan`. `sysupgrade -n` discards the
 configuration.
 
-The image is written to the **inactive** slot; the running slot is not
-touched. Do not reboot or remove power during the write/verify phase.
+The write targets the **inactive** kernel and rootfs. The procedure also
+updates the shared overlay marker and U-Boot environment. Keep power
+connected throughout the upgrade.
 
 ## What the upgrade does
 
 ```mermaid
 flowchart TD
-    A[check image tar and CONTROL board] --> B[read boot_param slots and volume names]
-    B --> C[mark destination slot invalid in U-Boot env]
-    C --> D[remove target ubiblocks]
-    D --> E[ensure target volumes have enough free LEBs]
-    E --> F[write rootfs, read back and compare SHA-256]
-    F --> G[write kernel, read back and compare SHA-256]
-    G --> H[stage sysupgrade.tgz or reset marker in rootfs_data]
-    H --> I[set destination invalid=0 and current_slot=destination]
-    I --> J[reboot into the new slot]
+    A[Check image tar and CONTROL board] --> B[Validate boot parameters and U-Boot environment]
+    B --> C[Check live UBI capacity]
+    C --> D[Mark destination slot invalid]
+    D --> E[Remove target ubiblocks and resize as needed]
+    E --> F[Write rootfs and verify read-back hash]
+    F --> G[Write kernel and verify read-back hash]
+    G --> H[Stage configuration or reset marker in rootfs_data]
+    H --> I[Mark destination valid and set it as current slot]
+    I --> J[Reboot]
 ```
-
-Details:
 
 - The destination slot is `upgrade_image_slot` from U-Boot, e.g. 0 -> 1
   writes `kernel2`/`rootfs2`.
@@ -84,21 +80,21 @@ Details:
 - Both volume writes are followed by a SHA-256 read-back.
 - The configuration marker is written to the shared `rootfs_data` and
   synced before the environment switch.
-- Only the final `fw_setenv` sets `slot_X_invalid=0` and
-  `current_slot=X`; if it fails, the old slot keeps booting.
+- The final `fw_setenv` requests `slot_X_invalid=0` and `current_slot=X`
+  in a single environment update.
 
 ## Power loss and rollback
 
-If power is lost during the volume write, the destination slot stays
-invalid and the current slot is unchanged. If power is lost after the
-environment switch, U-Boot may select the new slot; its volumes were
-already verified. If the new slot does not boot, the vendor U-Boot's
-dual-boot logic falls back to the other valid slot.
+Once the invalid flag is persisted, an interruption during a kernel or
+rootfs write leaves the old slot selected in the environment. Behavior
+during either environment write remains unverified for this U-Boot build.
+Fallback depends on the failure U-Boot detects and the other slot being
+valid. The firmware has no userspace boot-success watchdog for automatic
+rollback after a late kernel or service failure.
 
-On a fallback, the shared overlay belongs to the old slot. The preinit
-hook detects the foreign owner, drops the staged configuration and asks
-fstools to reset the overlay, so the old rootfs is not mounted with the
-other slot's libraries or configuration.
+The shared overlay records its owner. When either slot boots with an
+overlay owned by the other slot, the preinit hook asks fstools to reset
+it. Configuration from the previous boot may be lost during this reset.
 
 ## Verifying the active slot
 
@@ -114,17 +110,15 @@ for slot 1. The active rootfs is on a `ubiblock` device.
 
 ## Recovery
 
-1. **Automatic fallback**: U-Boot switches to the other valid slot if the
-   selected slot fails. This is the normal recovery path after a failed
-   upgrade.
-2. **RAM boot**: load `*-ram-recovery.itb` from a compatible U-Boot (TFTP
-   or USB) and boot it. It runs entirely in RAM and does not write flash;
-   use it to inspect `ubinfo -a`, `fw_printenv` and the volumes.
-3. **Vendor TFTP recovery**: use Cudy's recovery procedure and the
-   matching vendor intermediate/stock image. This is the path back to the
-   stock firmware if both slots are unusable.
-4. **Serial console**: the board exposes UART0 at 115200 8N1
-   (`console=ttyS0,115200n1`). Keep a log when testing a new build.
+1. **U-Boot fallback** can select the other valid slot for boot failures
+   it detects. Record which failure modes trigger it on the router.
+2. **RAM boot** uses `*-ram-recovery.itb` with a compatible U-Boot. Use the
+   resulting shell for inspection. This path still needs verification on
+   Cudy's shipped bootloader.
+3. **Vendor TFTP recovery** uses the matching TR3600 1.0 stock firmware
+   according to Cudy's instructions. [Cudy recovery guide](https://www.cudy.com/en-us/blogs/faq/how-to-recovery-the-cudy-router-from-openwrt-firmware-to-cudy-official-firmware)
+4. **Serial console** uses UART0 at 115200 8N1. Record the boot log when
+   testing with a confirmed header pinout and voltage.
 
 Do not write individual kernel/rootfs volumes by hand or reformat the
 whole UBI device unless you have a verified backup and console access.
@@ -141,22 +135,17 @@ uci commit tr3600-fan
 service tr3600-fan restart
 ```
 
-`low < med < high`, all in 30..110 °C. `enabled=0` leaves the device-tree
-values. The service writes the three coolest active thermal trips; the
-hottest active trip (117 °C) remains assigned to CPU throttling. The
-kernel `step_wise` governor may keep the fan at the lowest level after
-cooling down.
+Use ascending whole temperatures from 30 to 110 °C. The service writes
+the three active trips bound to `pwm-fan`. CPU throttling retains its own
+117 °C trip. `enabled=0` skips writes. Reboot with overrides disabled to
+restore the DTS defaults. [Fan curve and hysteresis](hardware.md#fan-curve-and-thermal-limits)
 
 ## Post-flash checklist
 
-1. Board name, kernel version and active slot.
-2. `ubinfo -a` shows both kernel/rootfs pairs, `rootfs_data` and
-   `u-boot-env`.
-3. Both Ethernet ports link at the expected speed; LAN is `eth1`, WAN is
-   `eth0`.
-4. 2.4 GHz and 5 GHz scan and accept a client.
-5. Fan starts at 55 °C, steps at 70/85 °C, and the PWM value matches
-   `cat /sys/class/hwmon/hwmon*/pwm1`.
-6. A second sysupgrade switches back to the other slot.
-7. Power loss during a write leaves the old slot bootable.
-8. Record the image SHA-256 and the serial log with each result.
+1. Check the board name, CPU count, available RAM, kernel version and active slot.
+2. Check both kernel/rootfs pairs, `rootfs_data` and `u-boot-env` with `ubinfo -a`.
+3. Check 2.5 GbE negotiation on LAN (`eth1`) and WAN (`eth0`), the button events and a USB 3.0 device.
+4. Associate a client on each Wi-Fi band and record rates and stability.
+5. Measure fan duty and cooling state across the temperature thresholds and after cooling.
+6. Verify upgrades in both directions and record which slot boots after interrupted volume and environment writes.
+7. Record the image SHA-256 and serial log with each result.

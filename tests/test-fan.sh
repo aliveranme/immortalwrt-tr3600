@@ -25,6 +25,20 @@ set_trip 2 117000 active
 set_trip 3 85000 active
 set_trip 4 70000 active
 set_trip 5 55000 active
+set_trip 6 40000 active
+
+mkdir "$work/sys/thermal_fan" "$work/sys/thermal_cpu"
+echo pwm-fan > "$work/sys/thermal_fan/type"
+echo cpufreq > "$work/sys/thermal_cpu/type"
+bind_trip() {
+	ln -s "$work/sys/thermal_$2" "$zone/cdev$1"
+	printf '%s\n' "$3" > "$zone/cdev${1}_trip_point"
+}
+bind_trip 0 cpu 2
+bind_trip 1 fan 5
+bind_trip 2 fan 3
+bind_trip 3 fan 4
+bind_trip 4 cpu 6
 
 sed -e "s|/sys/class/thermal|$work/sys|" \
 	-e "s|/tmp/sysinfo|$work/tmp/sysinfo|" \
@@ -78,8 +92,9 @@ assert_trip 5 50000
 assert_trip 4 65000
 assert_trip 3 80000
 assert_trip 2 117000
+assert_trip 6 40000
 
-# disabled=0 leaves the device-tree values untouched.
+# Disabling the service leaves the running temperatures untouched.
 write_config 0 30 40 50
 TR3600_FAN_CONFIG=$work/config/fan run start_service
 assert_trip 5 50000
@@ -102,4 +117,34 @@ if TR3600_FAN_CONFIG=$work/config/fan run start_service 2>/dev/null; then
 	exit 1
 fi
 
-printf 'PASS tr3600-fan fan-trip selection, defaults, disable, ordering, range\n'
+assert_trip 5 50000
+assert_trip 4 65000
+assert_trip 3 80000
+
+# A fan with a missing binding must leave every trip alone.
+rm "$zone/cdev3"
+write_config 1 90 100 110
+if TR3600_FAN_CONFIG=$work/config/fan run start_service 2>/dev/null; then
+	echo "incomplete fan bindings were accepted" >&2
+	exit 1
+fi
+assert_trip 5 50000
+assert_trip 4 65000
+assert_trip 3 80000
+assert_trip 2 117000
+
+# Raising and lowering all thresholds across the previous range preserves assignment.
+ln -s "$work/sys/thermal_fan" "$zone/cdev3"
+TR3600_FAN_CONFIG=$work/config/fan run start_service
+assert_trip 5 90000
+assert_trip 4 100000
+assert_trip 3 110000
+write_config 1 30 40 50
+TR3600_FAN_CONFIG=$work/config/fan run start_service
+assert_trip 5 30000
+assert_trip 4 40000
+assert_trip 3 50000
+assert_trip 2 117000
+assert_trip 6 40000
+
+printf 'PASS tr3600-fan binding selection, defaults, disable, ordering, range, incomplete binding\n'

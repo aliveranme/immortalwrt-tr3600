@@ -71,11 +71,14 @@ bash scripts/verify.sh source
 | `JOBS` | `nproc` | parallel make jobs |
 | `DL_DIR` | `source/dl` | download cache; keep it between builds |
 | `DOWNLOAD_TIMEOUT` | `3600` | seconds per `make download` attempt |
+| `DOWNLOAD_MIRROR` | unset | additional source archive mirror, such as `https://sources.openwrt.org` |
 | `FEEDS_MIRROR` | unset | prefix for `https://github.com/` in the local `source/feeds.conf`, e.g. `https://ghfast.top/` |
 | `ALLOW_DIRTY` | `0` | `1` builds with uncommitted source changes |
 
 `FEEDS_MIRROR` never changes the tracked `feeds.conf`; the generated
 `source/feeds.conf` is ignored by the source tree.
+`DOWNLOAD_MIRROR` is handled by OpenWrt's downloader. It checks each
+archive against the hash pinned in the package recipe.
 
 ### First build and rebuilds
 
@@ -106,9 +109,9 @@ and does not touch flash.
 | `sha256sums` | checksums |
 | `config.buildinfo`, `feeds.buildinfo` | reproduce the configuration |
 
-`verify.sh` checks the sysupgrade metadata, board DTB, all four thermal
-trip temperatures, packaged board/preinit/fan files, the enabled
-`/etc/rc.d/S95tr3600-fan`, the manifest and the checksums.
+`verify.sh` checks the sysupgrade metadata, board identification and
+hardware configuration in the DTB, the recovery FIT and its initramfs,
+packaged scripts, the enabled fan service, the manifest and checksums.
 
 ## Configuration
 

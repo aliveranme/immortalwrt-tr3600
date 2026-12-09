@@ -26,23 +26,19 @@ device or another community build fits this router.
 The Cudy TR3600 v1 uses a **fixed vendor dual-slot layout**:
 
 - MTD `ubi` partition: `0xe840000` = 232.25 MiB.
-- UBI LEB size: 126,976 bytes (124 KiB); 1858 LEBs at the factory layout.
-- `kernel` / `kernel2`: 30 LEBs each, 3.6 MiB each.
-- `rootfs` / `rootfs2`: 244 / 245 LEBs, about 29.5 MiB each.
-- `rootfs_data`: 1157 LEBs, about 140.1 MiB, shared by both slots.
-- The factory layout leaves about 101 free LEBs (12.2 MiB) for volume
-  growth.
+- The vendor sample shows 1858 LEBs at 126,976 bytes (124 KiB) each and 101 free LEBs (12.2 MiB).
+- `kernel` / `kernel2` are 30 LEBs (3.63 MiB) each.
+- `rootfs` / `rootfs2` are 244 / 245 LEBs (29.55 / 29.67 MiB).
+- `rootfs_data` is 1157 LEBs (140.1 MiB), shared by both slots.
 
-So this port is neither a community "small" nor a "large" mod: it uses
-the vendor dual-slot table and the full vendor UBI area. The two 29.5 MiB
-rootfs slots plus the shared 140 MiB overlay are the design, not a
-limitation that `sysupgrade` can change.
+This port targets the stock dual-slot arrangement. Each `rootfs` holds
+the read-only system image. Installed files and settings use the shared
+overlay, so its available space and the inactive slot's upgrade capacity
+are different measurements.
 
-A "large partition" TR3600 image would have to change the MTD partitions
-or the U-Boot environment and the dual-slot volume names. It is **not**
-compatible with this repository's image, and flashing it on the vendor
-layout (or the reverse) can leave the router unable to boot. Use only
-images built for this repository and its documented layout.
+A layout advertised as "large partition" may change the MTD map, UBI
+sizes, volume names or bootloader behavior. Confirm that the image and
+the router use the same layout before upgrading. [MTD and UBI layout](architecture.md#flash-layout)
 
 ### How do I check the layout?
 
@@ -90,8 +86,8 @@ To update a feed, change its commit, run the tests and rebuild.
 The kernel `step_wise` governor reduces the cooling state when the
 temperature falls, but does not necessarily turn the fan off at the
 lowest trip. A low duty cycle after the router cools down is expected.
-`enabled=0` leaves the device-tree curve in effect; the PWM value can be
-checked in `/sys/class/hwmon/hwmon*/pwm1`.
+Setting `enabled=0` skips overrides. Reboot to restore the DTS defaults
+and read the running duty in `/sys/class/hwmon/hwmon*/pwm1`.
 
 ## Is Wi-Fi verified?
 
@@ -124,8 +120,8 @@ not use the local network.
 
 ## Why does sysupgrade reject my image?
 
-The board check requires `BOARD=cudy_tr3600-v1` and the supported device
-IDs `cudy,tr3600-v1`/`R126`; the image must also fit the free UBI
-eraseblocks of the inactive slot. An image for another board, another
-flash layout, or a build without the dual-slot volumes is rejected before
-any write.
+The image test checks the supported board metadata, `BOARD=cudy_tr3600-v1`
+and the kernel and rootfs archive members. The actual upgrade checks the
+boot parameters, the named UBI volumes and available eraseblocks before
+writing. Check the MTD size and UBI layout on the router separately.
+[Upgrade procedure](upgrade.md#sysupgrade)
