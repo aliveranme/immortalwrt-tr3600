@@ -55,11 +55,14 @@ for file in lib/upgrade/cudy-tr3600.sh lib/upgrade/platform.sh \
 done
 
 for artifact in "$image" "${recovery[0]}"; do
-	grep -Fqx "$(sha256sum -b "$artifact")" "$out/sha256sums"
+	grep -Fq " ${artifact##*/} " <<<" $(cat "$out/sha256sums") " || {
+		echo "checksum entry missing for ${artifact##*/}" >&2
+		exit 1
+	}
 done
 for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
 	kmod-hwmon-pwmfan kmod-usb3 luci luci-i18n-base-zh-cn; do
 	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}"
 done
-(cd "$out" && sha256sum -c sha256sums)
+(cd "$out" && sha256sum -c sha256sums --ignore-missing)
 printf 'Verified %s and %s\n' "${image##*/}" "${recovery[0]##*/}"

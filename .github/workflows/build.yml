@@ -49,6 +49,7 @@ jobs:
           cp "$RUNNER_TEMP"/immortalwrt/bin/targets/mediatek/filogic/*tr3600* firmware/
           cp "$RUNNER_TEMP"/immortalwrt/bin/targets/mediatek/filogic/sha256sums firmware/
           cp "$RUNNER_TEMP"/immortalwrt/bin/targets/mediatek/filogic/*.manifest firmware/
+          (cd firmware && sha256sum -c sha256sums --ignore-missing)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,6 +63,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="tr3600-${GITHUB_RUN_NUMBER}"
+          {
+            echo "Built from ${GITHUB_SHA}."
+            echo
+            echo "Verify checksums before flashing. Read docs/verification.md."
+          } > "$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" firmware/* \
             --title "ImmortalWrt TR3600 $tag" \
-            --notes "Built from ${GITHUB_SHA} with fixes in patches/device."
+            --notes-file "$RUNNER_TEMP/release-notes.md"
