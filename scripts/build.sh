@@ -37,12 +37,10 @@ fi
 
 # Feeds must be updated and installed before the final defconfig: package
 # selections such as CONFIG_PACKAGE_luci only resolve once the feed indexes
-# exist.  Seed .config first so feed metadata generation does not fall back
-# to an interactive menuconfig.
-{
-	printf 'CONFIG_HAVE_DOT_CONFIG=y\n'
-	cat configs/tr3600.config
-} > "$root/.config"
+# exist.  Bootstrap a complete .config first so `make prereq` can resolve the
+# target; then re-apply the requested selection before the final defconfig.
+cp configs/tr3600.config "$root/.config"
+make -C "$root" DL_DIR="$dl" defconfig
 
 if [ -n "${FEEDS_MIRROR:-}" ]; then
 	mirror=${FEEDS_MIRROR%/}
@@ -56,6 +54,7 @@ make -C "$root" -j"$jobs" DL_DIR="$dl" prereq
 "$root/scripts/feeds" update -a
 "$root/scripts/feeds" install -a
 
+cp configs/tr3600.config "$root/.config"
 make -C "$root" DL_DIR="$dl" defconfig
 for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	TARGET_ROOTFS_INITRAMFS TARGET_ROOTFS_INITRAMFS_SEPARATE \
