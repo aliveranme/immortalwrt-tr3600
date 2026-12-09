@@ -10,17 +10,23 @@ out=${1:-dist}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 
-# The base commit is the parent of the first device commit.  A shallow
-# submodule clone does not have it, so fetch just that commit.
-git -C source fetch --depth=1 origin "$IMMORTALWRT_COMMIT" >/dev/null 2>&1 || true
+# A submodule checkout is shallow and detached.  Deepen it so the three
+# device commits and their base are present, then export HEAD (the pinned
+# commit) or the local SOURCE_BRANCH when it exists.
+git -C source fetch --deepen=32 origin >/dev/null 2>&1 || true
+git -C source cat-file -e "$IMMORTALWRT_COMMIT^{commit}" 2>/dev/null ||
+	git -C source fetch --depth=1 origin "$IMMORTALWRT_COMMIT" >/dev/null 2>&1 || true
 git -C source cat-file -e "$IMMORTALWRT_COMMIT^{commit}" || {
 	echo "Base commit $IMMORTALWRT_COMMIT is not available in source/" >&2
 	exit 1
 }
 
+ref=$SOURCE_BRANCH
+git -C source rev-parse --verify "refs/heads/$ref" >/dev/null 2>&1 || ref=HEAD
+
 (
 	cd source
 	git format-patch --no-signature --zero-commit \
 		--subject-prefix='PATCH' -o "$out" \
-		"$IMMORTALWRT_COMMIT..$SOURCE_BRANCH"
+		"$IMMORTALWRT_COMMIT..$ref"
 )

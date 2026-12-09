@@ -26,8 +26,8 @@ if [ "$(git -C source rev-parse --is-shallow-repository)" = true ]; then
 fi
 
 git -C source fetch upstream "$IMMORTALWRT_BRANCH"
-git -C source checkout -B "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH" 2>/dev/null ||
-	git -C source checkout "$SOURCE_BRANCH"
+git -C source fetch origin "+$SOURCE_BRANCH:refs/remotes/origin/$SOURCE_BRANCH"
+git -C source checkout -B "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
 
 git -C source merge --no-ff "upstream/$IMMORTALWRT_BRANCH"
 

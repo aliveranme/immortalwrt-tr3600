@@ -88,16 +88,20 @@ Windows and Linux edit the same tracked files inside `source/`:
 
 ```sh
 cd source
-git switch tr3600          # first time: git switch -c tr3600 origin/tr3600
+git switch -c tr3600      # first time: create the branch at the pinned commit
 # edit files
 git add <paths>
 git commit -m "mediatek: ..."
-git push origin tr3600
+git push -u origin tr3600
 cd ..
 git add source
 git commit -m "source: ..."
 git push
 ```
+
+A fresh submodule checkout is detached and shallow. `git switch -c tr3600`
+creates the working branch at the pinned commit; without it, commit and push
+with `git push origin HEAD:tr3600`.
 
 Use `git add <paths>` rather than `git add -A` when the source checkout
 was created with `core.autocrlf=false`; keeping the queue explicit avoids
