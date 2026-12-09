@@ -1,0 +1,12 @@
+/bin/
+/build_dir/
+/staging_dir/
+/tmp/
+/feeds/
+/dl/
+/.config
+/.config.old
+/firmware/
+*.log
+*.tmp
+.DS_Store
