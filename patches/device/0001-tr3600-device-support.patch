@@ -376,7 +376,7 @@ index 0000000000000000000000000000000000000000..e91e4d9880dcbbc512196c53c1166980
 +	option med '70'
 +	option high '85'
 diff --git a/target/linux/mediatek/filogic/base-files/etc/init.d/tr3600-fan b/target/linux/mediatek/filogic/base-files/etc/init.d/tr3600-fan
-new file mode 100644
+new file mode 100755
 index 0000000000000000000000000000000000000000..9f26594d27994bb1c3d8204c294832471d68db10
 --- /dev/null
 +++ b/target/linux/mediatek/filogic/base-files/etc/init.d/tr3600-fan
@@ -478,7 +478,7 @@ index 0000000000000000000000000000000000000000..9f26594d27994bb1c3d8204c29483247
 +}
 +
 diff --git a/target/linux/mediatek/filogic/base-files/lib/preinit/79_cudy_tr3600_overlay b/target/linux/mediatek/filogic/base-files/lib/preinit/79_cudy_tr3600_overlay
-new file mode 100644
+new file mode 100755
 index 0000000000000000000000000000000000000000..8713139ff27006bcd6b53ad522a0d6b86eafef03
 --- /dev/null
 +++ b/target/linux/mediatek/filogic/base-files/lib/preinit/79_cudy_tr3600_overlay
@@ -566,7 +566,7 @@ index 0000000000000000000000000000000000000000..8713139ff27006bcd6b53ad522a0d6b8
 +
 +[ "$INITRAMFS" = 1 ] || boot_hook_add preinit_main cudy_tr3600_overlay_hook
 diff --git a/target/linux/mediatek/filogic/base-files/lib/preinit/81_cudy_tr3600_owner b/target/linux/mediatek/filogic/base-files/lib/preinit/81_cudy_tr3600_owner
-new file mode 100644
+new file mode 100755
 index 0000000000000000000000000000000000000000..9f5a83bc2eade46d5cd6cb7bc35a63d3f2c9f921
 --- /dev/null
 +++ b/target/linux/mediatek/filogic/base-files/lib/preinit/81_cudy_tr3600_owner
