@@ -20,6 +20,7 @@ root=${1:-source}
 root=$(cd "$root" && pwd)
 jobs=${JOBS:-$(nproc)}
 dl=${DL_DIR:-$root/dl}
+mkdir -p "$dl"
 
 for tool in fdtget dumpimage cpio xz; do
 	command -v "$tool" >/dev/null || {
