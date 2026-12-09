@@ -9,6 +9,22 @@ The commercial name is "BE3600"; the hardware model is **TR3600 v1**. Do
 not confuse it with Cudy TR3000 (MT7981B), which uses a different DSoC,
 flash layout and Wi-Fi hardware.
 
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) — flash/UBI layout, boot
+  chain, dual slots, shared overlay, fan, network.
+- [docs/build.md](docs/build.md) — host setup, build internals, CI,
+  configuration and troubleshooting.
+- [docs/upgrade.md](docs/upgrade.md) — first installation, sysupgrade,
+  power loss, recovery.
+- [docs/faq.md](docs/faq.md) — 小分区/大分区, ImageBuilder, fan and other
+  common questions.
+- [docs/hardware.md](docs/hardware.md),
+  [docs/verification.md](docs/verification.md),
+  [docs/local-validation.md](docs/local-validation.md).
+- [vendor/README.md](vendor/README.md) — Cudy reference package, hashes
+  and licensing.
+
 ## Source model
 
 `source/` points at `https://github.com/aliveranme/immortalwrt.git`,
