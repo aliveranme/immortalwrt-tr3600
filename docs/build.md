@@ -7,11 +7,8 @@
   into the Windows source tree.
 - At least 4 CPU cores and 8 GiB RAM for `JOBS=4`; 30 GiB free disk for a
   first build.
-- Packages: `build-essential clang flex bison g++ gawk gcc-multilib
-  g++-multilib gettext git libncurses-dev libssl-dev python3
-  python3-setuptools python3-pyelftools rsync unzip zlib1g-dev file wget
-  curl libelf-dev swig subversion time xsltproc patch perl bzip2 xz-utils
-  zstd cpio util-linux device-tree-compiler u-boot-tools`.
+- On Debian or Ubuntu, install build dependencies with
+  `sudo bash scripts/install-build-deps.sh`.
 - `scripts/build.sh` also checks `fdtget`, `dumpimage`, `cpio` and `xz`.
 
 ## Source model
@@ -62,7 +59,8 @@ bash scripts/verify.sh source
 6. Runs `make download` with a per-attempt timeout (default 3600 s) and
    three attempts. Downloads resume from `DL_DIR`, so a retry does not
    start over.
-7. Runs the full `make`.
+7. Runs the full `make` and extracts the running kernel's `.BTF` section
+   as the raw `vmlinux-btf` file.
 
 ### Environment
 
@@ -106,41 +104,74 @@ and does not touch flash.
 | `*cudy_tr3600-v1-ram-recovery.itb` | RAM boot from a compatible U-Boot |
 | `*cudy_tr3600-v1-initramfs-kernel.bin` | same contents as the RAM FIT |
 | `*.manifest` | installed package list |
+| `vmlinux-btf` | Raw BTF matching `/sys/kernel/btf/vmlinux` in the image |
 | `sha256sums` | checksums |
 | `config.buildinfo`, `feeds.buildinfo` | reproduce the configuration |
 
 `verify.sh` checks the sysupgrade metadata, board identification and
 hardware configuration in the DTB, the recovery FIT and its initramfs,
-packaged scripts, the enabled fan service, the manifest and checksums.
+packaged scripts, the enabled fan service, the manifest, BTF and checksums.
+With `bash scripts/verify.sh source firmware`, it also collects the release
+files in `firmware/` and computes `sha256sums` for those files.
 
 ## Configuration
 
 `configs/tr3600.config` is the only configuration input after
 `defconfig`. It selects the device, squashfs/initramfs, LuCI, the MT7996E
-driver and MT7990 firmware, the 2.5G PHY firmware, the PWM fan driver and
-USB3. Feed packages are resolved only after `feeds install`; the second
-`defconfig` in `build.sh` is what makes `CONFIG_PACKAGE_luci=y` stick.
+driver and MT7990 firmware, `wpad-openssl`, ucode Wi-Fi configuration,
+`iw-full`, kernel BTF and the Honk and SQM kernel modules. Feed packages
+are resolved only after `feeds install` and the final `defconfig` pass.
 
 To add a package, add its `CONFIG_PACKAGE_...=y` to the fragment and
 rebuild. Do not rely on an interactive `menuconfig` result: the fragment
 is the reviewable, reproducible input. `feeds.conf` pins every feed to a
 commit; bumping a feed means changing that commit and rebuilding.
 
-## GitHub Actions
+### Wi-Fi 7 and MLO
 
-`.github/workflows/build.yml` runs on pushes that touch `configs/`,
-`feeds.conf`, `scripts/`, `tests/`, `.github/`, `upstream.conf`,
-`.gitmodules` or the `source` pointer, and by manual dispatch.
+Set `htmode` to `EHT20` on your 2.4 GHz radio and `EHT80` on your 5 GHz
+radio in `/etc/config/wireless`. Set each radio's country and channel and
+enable both radios. An MLO AP uses one `wifi-iface` attached to both radios.
+Use the actual `wifi-device` names shown by `uci show wireless` and set
+your own WPA3 passphrase.
 
-The job checks out the project, initializes `source/` shallow, installs
-the build and test dependencies, runs `tests/run-all.sh`, restores
-`source/dl` from the Actions cache, builds, verifies, saves the cache,
-uploads an artifact and creates a Release on `main` with tag
-`tr3600-<run_number>`.
+```uci
+config wifi-iface 'mlo_lan'
+	list device 'radio0'
+	list device 'radio1'
+	option mode 'ap'
+	option network 'lan'
+	option ssid 'TR3600-MLO'
+	option encryption 'sae'
+	option ieee80211w '2'
+	option key 'replace-with-your-wpa3-passphrase'
+	option mlo '1'
+```
 
-The workflow does not flash anything and does not prove hardware
-behavior. A green run means the source compiled and the image passed the
-static checks in `verify.sh`.
+Use `iw dev` and the client connection details to verify the links with
+an MLO-capable client.
+
+## Cloud builds and releases
+
+CNB uses 32 AMD64 cores for cloud development, 2 for regressions on `main`
+and 16 for tagged firmware builds. The build caches source archives on
+the runner. GitHub Actions can run a manual build and upload its artifacts.
+
+With GitHub as `origin`, add the CNB remote once and push each release tag
+to both servers.
+
+```sh
+git remote add cnb https://cnb.cool/aliveranme/immortalwrt-tr3600
+git tag -a tr3600-v1.0.0 -m 'TR3600 v1 firmware'
+git push cnb main refs/tags/tr3600-v1.0.0
+git push origin main refs/tags/tr3600-v1.0.0
+```
+
+The CNB tag starts the firmware build and uploads the verified release
+files. GitHub waits for the CNB release, checks that both tags resolve to
+the same commit, verifies the SHA-256 sums and uploads the same files.
+To retry the GitHub upload, run `Publish CNB firmware on GitHub` with the
+existing tag in the Actions tab.
 
 ## Troubleshooting
 

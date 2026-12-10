@@ -1,0 +1,69 @@
+$:
+  vscode:
+    - name: TR3600 development
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 32
+      services:
+        - vscode
+      stages:
+        - name: Initialize TR3600 sources
+          script: git submodule update --init --depth 1
+        - name: Install OpenWrt build dependencies
+          script: bash scripts/install-build-deps.sh
+        - name: Open development environment
+          type: vscode:go
+
+main:
+  push:
+    - name: TR3600 regressions
+      runner:
+        cpus: 2
+      docker:
+        image: ubuntu:24.04
+      stages:
+        - name: Test TR3600 sources
+          script: |
+            set -eu
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              busybox ca-certificates cpio device-tree-compiler git python3 u-boot-tools xz-utils
+            git submodule update --init --depth 1
+            bash tests/run-all.sh
+
+"tr3600-*":
+  tag_push:
+    - name: Build and publish TR3600 firmware
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 16
+      docker:
+        image: ubuntu:24.04
+        volumes:
+          - /var/cache/openwrt:copy-on-write
+      stages:
+        - name: Install OpenWrt build dependencies
+          script: bash scripts/install-build-deps.sh
+        - name: Build and verify the firmware
+          timeout: 4h
+          script: |
+            set -eu
+            git submodule update --init --depth 1
+            bash tests/run-all.sh
+            useradd -m builder
+            install -d -o builder -g builder /var/cache/openwrt
+            chown -R builder:builder .
+            runuser -u builder -- env JOBS=16 DL_DIR=/var/cache/openwrt bash scripts/build.sh source
+            runuser -u builder -- bash scripts/verify.sh source firmware
+        - name: Create CNB release
+          type: git:release
+          options:
+            overlying: true
+            title: ImmortalWrt TR3600 $CNB_BRANCH
+            description: TR3600 v1 firmware built by CNB from $CNB_COMMIT.
+            latest: true
+        - name: Upload verified release files
+          image: cnbcool/attachments:latest
+          settings:
+            attachments:
+              - "./firmware/*"

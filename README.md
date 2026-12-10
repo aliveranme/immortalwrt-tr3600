@@ -2,8 +2,8 @@
 
 Reproducible ImmortalWrt firmware for the Cudy TR3600 v1 (`R126`,
 MediaTek MT7987B). The device support lives directly in a vendored
-ImmortalWrt fork, pinned as the `source/` git submodule, and every image
-is built from that source by GitHub Actions.
+ImmortalWrt fork, pinned as the `source/` git submodule. CNB builds each
+tagged release, and GitHub publishes the same verified files.
 
 Cudy labels the supported hardware **TR3600 1.0**. BE3600 is its Wi-Fi
 speed class. The R126 board uses a dual-core 2.0 GHz Cortex-A53 SoC,
@@ -62,7 +62,8 @@ scripts/source-sync.sh        merge upstream into the tr3600 branch
 scripts/export-patch.sh       export the device commits as mail patches
 tests/                        preinit, fan, upgrade and recovery regressions
 vendor/                       Cudy reference package (not built)
-.github/workflows/build.yml   reproducible CI build and Release
+.cnb.yml                      cloud development, regressions and release builds
+.github/workflows/            manual builds and release synchronization
 docs/                         hardware, verification, local validation
 PLAN.md                       phased plan and acceptance checklist
 ```
@@ -78,11 +79,7 @@ git clone --recurse-submodules --depth 1 \
   https://github.com/aliveranme/immortalwrt-tr3600.git
 cd immortalwrt-tr3600
 
-sudo apt-get install -y build-essential clang flex bison g++ gawk \
-  gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
-  python3 python3-setuptools python3-pyelftools rsync unzip zlib1g-dev \
-  file wget curl libelf-dev swig subversion time xsltproc patch perl \
-  bzip2 xz-utils zstd cpio util-linux device-tree-compiler u-boot-tools
+sudo bash scripts/install-build-deps.sh
 
 JOBS=4 bash scripts/build.sh source
 bash scripts/verify.sh source
@@ -98,7 +95,7 @@ bash scripts/verify.sh source
   affects only the local `source/feeds.conf`, which is ignored by git.
 - `DL_DIR=/path/to/dl` reuses downloaded source archives; the default is
   `source/dl`.
-- GitHub Actions restores and saves `source/dl` with `actions/cache`.
+- CNB caches source downloads on build nodes. GitHub Actions caches `source/dl`.
 - If WSL exports `http_proxy`/`https_proxy` pointing at a slow Windows
   proxy, large GitHub clones can stall. Unset the proxy for the build or
   add `github.com` to `NO_PROXY`.
@@ -155,20 +152,14 @@ Runs the preinit, fan, sysupgrade and recovery regressions against the
 `source/` tree. They need the host tools listed above and do not touch flash.
 CI runs the same suite before every build.
 
-## GitHub Actions
+## Releases and cloud development
 
-`Build TR3600 firmware` runs on pushes touching project files and by
-manual dispatch. It:
-
-1. checks out the project with the `source/` submodule;
-2. installs build dependencies;
-3. restores `source/dl` from the actions cache;
-4. builds and verifies the image;
-5. saves the download cache and uploads an artifact;
-6. creates a Release on `main`.
-
-The artifact contains the sysupgrade image, RAM recovery FIT, manifest and
-checksums. A workflow run does not flash your router.
+Push a `tr3600-*` tag to both remotes to build with 16 cores on CNB and
+publish the same firmware on both platforms. Releases include the
+sysupgrade image, RAM recovery FIT, manifest, build config, `vmlinux-btf`
+and SHA-256 checksums. CNB cloud development opens a 32-core workspace
+with the pinned source and build tools. GitHub Actions also supports
+manual builds. [Build and release instructions](docs/build.md#cloud-builds-and-releases)
 
 ## Flashing
 
@@ -204,7 +195,9 @@ Implemented in source:
 - Fan service with the stock PWM0 three-level `fand` model
   (70/95 °C, 15 °C hysteresis), persistent UCI settings and
   sysupgrade preservation.
-- Full-source GitHub Actions workflow with regression tests and image verification.
+- Wi-Fi 7 and MLO via wpad, the ucode Wi-Fi scripts and the MT7990 firmware.
+- Kernel BTF and the kernel modules for Honk and SQM.
+- CNB regression tests and synchronized CNB and GitHub firmware releases.
 
 Hardware acceptance tracks cold boot, both Wi-Fi bands, Ethernet and USB,
 fan response, first installation, A/B upgrades and recovery after power

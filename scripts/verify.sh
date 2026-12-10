@@ -101,8 +101,38 @@ done
 for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
 	kmod-hwmon-pwmfan kmod-usb3 kmod-usb-storage kmod-usb-storage-uas \
 	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 block-mount usbutils ethtool \
-	pciutils luci luci-i18n-base-zh-cn; do
-	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}"
+	pciutils luci luci-i18n-base-zh-cn wpad-openssl wifi-scripts iw-full \
+	kmod-sched-core kmod-sched-bpf kmod-veth kmod-nft-queue \
+	kmod-sched-cake kmod-ifb kmod-ipt-ipopt kmod-nft-compat; do
+	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}" || {
+		echo "Missing package in firmware: $package" >&2
+		exit 1
+	}
 done
+python3 - "$out/vmlinux-btf" <<'PY'
+import os
+import struct
+import sys
+
+layout = struct.Struct('<HBBIIIII')
+with open(sys.argv[1], 'rb') as btf:
+    header = btf.read(layout.size)
+    size = os.fstat(btf.fileno()).st_size
+if len(header) != layout.size:
+    sys.exit('Incomplete vmlinux-btf header')
+magic, version, _, header_size, type_offset, type_size, strings_offset, strings_size = layout.unpack(header)
+if (magic != 0xEB9F or version != 1 or header_size < layout.size or
+        not type_size or not strings_size or type_offset + type_size > strings_offset or
+        header_size + strings_offset + strings_size != size):
+    sys.exit('Invalid vmlinux-btf data')
+PY
 (cd "$out" && sha256sum -c sha256sums --ignore-missing)
+
+if [[ $# -eq 2 ]]; then
+	release=$2
+	files=("$image" "${recovery[0]}" "${manifests[0]}" "$out/config.buildinfo" "$out/vmlinux-btf")
+	mkdir -p "$release"
+	cp -- "${files[@]}" "$release/"
+	(cd "$release" && sha256sum -b -- "${files[@]##*/}" > sha256sums)
+fi
 printf 'Verified %s and %s\n' "${image##*/}" "${recovery[0]##*/}"

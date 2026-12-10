@@ -61,12 +61,22 @@ make -C "$root" DL_DIR="$dl" defconfig
 for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	TARGET_ROOTFS_INITRAMFS TARGET_ROOTFS_INITRAMFS_SEPARATE \
 	TARGET_INITRAMFS_COMPRESSION_XZ TARGET_ROOTFS_SQUASHFS \
-	PACKAGE_luci PACKAGE_luci-i18n-base-zh-cn; do
+	PACKAGE_luci PACKAGE_luci-i18n-base-zh-cn \
+	PACKAGE_kmod-mt7990-firmware PACKAGE_kmod-mt7996e \
+	DRIVER_11BE_SUPPORT WIFI_SCRIPTS_UCODE PACKAGE_wpad-openssl PACKAGE_iw-full \
+	KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF \
+	PACKAGE_kmod-sched-core PACKAGE_kmod-sched-bpf PACKAGE_kmod-veth \
+	PACKAGE_kmod-nft-queue PACKAGE_kmod-sched-cake PACKAGE_kmod-ifb \
+	PACKAGE_kmod-ipt-ipopt PACKAGE_kmod-nft-compat; do
 	grep -Fxq "CONFIG_$option=y" "$root/.config" || {
 		echo "Missing CONFIG_$option after defconfig" >&2
 		exit 1
 	}
 done
+grep -Fxq '# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set' "$root/.config" || {
+	echo 'BTF requires unreduced kernel debug information' >&2
+	exit 1
+}
 
 download() {
 	if command -v timeout >/dev/null 2>&1; then
@@ -90,3 +100,22 @@ for attempt in 1 2 3; do
 done
 
 make -C "$root" -j"$jobs" DL_DIR="$dl"
+
+# Extract the BTF embedded in the sysupgrade kernel, in sysfs format.
+shopt -s nullglob
+kernels=("$root"/build_dir/target-*/linux-mediatek_filogic/vmlinux.elf)
+objcopy=("$root"/staging_dir/toolchain-*/bin/aarch64-openwrt-linux-musl-objcopy)
+if [[ ${#kernels[@]} -ne 1 || ${#objcopy[@]} -ne 1 ]]; then
+	echo 'Expected one TR3600 kernel ELF and one AArch64 objcopy' >&2
+	exit 1
+fi
+out=$root/bin/targets/mediatek/filogic
+btf=$(mktemp "$out/.vmlinux-btf.XXXXXX")
+trap 'rm -f "$btf"' EXIT
+"${objcopy[0]}" --only-section=.BTF -O binary "${kernels[0]}" "$btf"
+if [[ ! -s $btf ]]; then
+	echo 'The TR3600 kernel ELF has no BTF data' >&2
+	exit 1
+fi
+chmod 644 "$btf"
+mv -f -- "$btf" "$out/vmlinux-btf"

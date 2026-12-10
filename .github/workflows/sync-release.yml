@@ -1,0 +1,35 @@
+name: Publish CNB firmware on GitHub
+
+on:
+  push:
+    tags: ["tr3600-*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing TR3600 release tag
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tr3600-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 310
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - name: Verify and publish CNB release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: bash scripts/sync-release.sh "$RELEASE_TAG"
