@@ -207,3 +207,7 @@ loss. [Verification checklist](docs/verification.md#hardware-level-requires-the-
 
 The device support and build scripts are provided under GPL-2.0.
 ImmortalWrt components keep their own licenses.
+
+## Links
+
+https://linux.do
