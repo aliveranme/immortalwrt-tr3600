@@ -51,10 +51,15 @@ if [ -n "${FEEDS_MIRROR:-}" ]; then
 else
 	cp -f feeds.conf "$root/feeds.conf"
 fi
+mkdir -p "$root/feeds"
+printf 'src-link tr3600 %s\n' "$(realpath --relative-to="$root/feeds" "$PWD/packages")" >> "$root/feeds.conf"
 
 make -C "$root" -j"$jobs" DL_DIR="$dl" prereq
 "$root/scripts/feeds" update -a
-"$root/scripts/feeds" install -a
+# Install the selected packages and their dependencies so defconfig scans
+# only packages relevant to this image.
+mapfile -t packages < <(sed -nE 's/^CONFIG_PACKAGE_([^=]+)=[ym]$/\1/p' configs/tr3600.config)
+"$root/scripts/feeds" install "${packages[@]}"
 
 cp configs/tr3600.config "$root/.config"
 make -C "$root" DL_DIR="$dl" defconfig
@@ -62,6 +67,8 @@ for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	TARGET_ROOTFS_INITRAMFS TARGET_ROOTFS_INITRAMFS_SEPARATE \
 	TARGET_INITRAMFS_COMPRESSION_XZ TARGET_ROOTFS_SQUASHFS \
 	PACKAGE_luci PACKAGE_luci-i18n-base-zh-cn \
+	PACKAGE_luci-app-tr3600-mlo PACKAGE_luci-i18n-tr3600-mlo-zh-cn \
+	PACKAGE_tr3600-packet-steering \
 	PACKAGE_kmod-mt7990-firmware PACKAGE_kmod-mt7996e \
 	DRIVER_11BE_SUPPORT WIFI_SCRIPTS_UCODE PACKAGE_wpad-openssl PACKAGE_iw-full \
 	KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF \

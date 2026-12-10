@@ -26,6 +26,12 @@ Record all of the following before calling a Release hardware-validated:
 2. Record the RAM recovery boot result and serial console availability.
 3. Test 2.5 GbE on both ports, USB 3.0 storage, both button events and status LEDs.
 4. Test scanning and client association on 2.4 GHz and 5 GHz.
+   On 5 GHz, test 80 MHz and a permitted 160 MHz channel block, including
+   the DFS wait when applicable. Create a WPA3 MLO AP in LuCI and use
+   `iw dev` and an MLO-capable client to check both links. Compare the
+   client's negotiated widths and rates with the LuCI AP link display.
+   Record bidirectional throughput, latency under load and CPU use with
+   the same traffic before and after enabling receive flow steering.
 5. Record fan duty and cooling state at the 70/95 °C thresholds, the
    55/80 °C hysteresis points and after cooling.
 6. Test A/B upgrade in both directions and configuration retention.

@@ -50,8 +50,10 @@ bash scripts/verify.sh source
    `make defconfig` once. This bootstrap config is needed before
    `make prereq`, because `prereq` requires a complete target selection
    (kernel version, board, subtarget).
-3. Writes the feed definitions (optionally through `FEEDS_MIRROR`), runs
-   `make prereq`, `scripts/feeds update -a` and `scripts/feeds install -a`.
+3. Writes the pinned feed definitions (optionally through `FEEDS_MIRROR`)
+   and links the project packages as a local feed. It runs `make prereq`,
+   updates the feed indexes, and installs the packages from the config
+   fragment with their dependencies.
 4. Re-applies `configs/tr3600.config` and runs `make defconfig` again. This
    second pass is what resolves feed packages such as LuCI; running it
    before the feeds would silently drop them.
@@ -119,8 +121,10 @@ files in `firmware/` and computes `sha256sums` for those files.
 `configs/tr3600.config` is the only configuration input after
 `defconfig`. It selects the device, squashfs/initramfs, LuCI, the MT7996E
 driver and MT7990 firmware, `wpad-openssl`, ucode Wi-Fi configuration,
-`iw-full`, kernel BTF and the Honk and SQM kernel modules. Feed packages
-are resolved only after `feeds install` and the final `defconfig` pass.
+`iw-full`, the TR3600 Wi-Fi 7 LuCI page and its Chinese translation,
+receive flow steering, kernel BTF, and the Honk and SQM kernel modules.
+Feed packages are resolved only after feed installation and the final
+`defconfig` pass.
 
 To add a package, add its `CONFIG_PACKAGE_...=y` to the fragment and
 rebuild. Do not rely on an interactive `menuconfig` result: the fragment
@@ -129,11 +133,18 @@ commit; bumping a feed means changing that commit and rebuilding.
 
 ### Wi-Fi 7 and MLO
 
-Set `htmode` to `EHT20` on your 2.4 GHz radio and `EHT80` on your 5 GHz
-radio in `/etc/config/wireless`. Set each radio's country and channel and
-enable both radios. An MLO AP uses one `wifi-iface` attached to both radios.
-Use the actual `wifi-device` names shown by `uci show wireless` and set
-your own WPA3 passphrase.
+In LuCI, open **Network → Wi-Fi 7** to check driver capabilities and set
+the EHT channel width for each radio. The TR3600 v1 supports up to 40 MHz
+on 2.4 GHz and 160 MHz on 5 GHz. Set the country and channel under
+**Network → Wireless**. A 160 MHz channel requires a complete permitted
+channel block and may require a DFS channel availability check. The
+default 20/80 MHz widths are suitable when a wider block is unavailable
+or congested. 4096-QAM depends on client capability and link quality.
+
+To configure an MLO access point in LuCI, save the EHT settings for both
+radios, then add an MLO AP on the Wi-Fi 7 page. The form creates one
+WPA3-Personal interface and assigns both radio links to it. You can also
+create the following UCI section using your actual radio names and key.
 
 ```uci
 config wifi-iface 'mlo_lan'
@@ -144,12 +155,26 @@ config wifi-iface 'mlo_lan'
 	option ssid 'TR3600-MLO'
 	option encryption 'sae'
 	option ieee80211w '2'
+	option gcmp256 '1'
+	option sae_ext_key '1'
 	option key 'replace-with-your-wpa3-passphrase'
 	option mlo '1'
 ```
 
-Use `iw dev` and the client connection details to verify the links with
-an MLO-capable client.
+The Wi-Fi 7 page reports the AP links, channel widths and puncturing
+reported by the kernel when the page loads. Use `iw dev` and the client
+connection details to confirm that an MLO-capable client negotiated both
+links.
+
+### Receive flow steering
+
+To enable receive flow steering, set a nonzero **Steering flows** value
+under **Network → Interfaces → Global network options** with packet
+steering enabled. The firmware sizes the kernel socket table and the
+per-queue tables together. A per-queue value of 256 is a starting point
+for testing on this dual-core board. Compare throughput and latency
+on the same traffic with and without steering. Performance depends on
+the flow mix and where client traffic is processed.
 
 ## Cloud builds and releases
 
