@@ -100,9 +100,14 @@ for artifact in "$image" "${recovery[0]}" "${manifests[0]}"; do
 done
 for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
 	kmod-hwmon-pwmfan kmod-usb3 kmod-usb-storage kmod-usb-storage-uas \
-	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 block-mount usbutils ethtool \
-	pciutils luci luci-i18n-base-zh-cn; do
-	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}"
+	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 \
+	kmod-sched-core kmod-sched-bpf kmod-veth kmod-nft-queue \
+	kmod-nfnetlink-queue kmod-nft-core kmod-nf-conntrack \
+	block-mount usbutils ethtool pciutils luci luci-i18n-base-zh-cn; do
+	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}" || {
+		echo "Missing $package in ${manifests[0]}" >&2
+		exit 1
+	}
 done
 (cd "$out" && sha256sum -c sha256sums --ignore-missing)
 printf 'Verified %s and %s\n' "${image##*/}" "${recovery[0]##*/}"

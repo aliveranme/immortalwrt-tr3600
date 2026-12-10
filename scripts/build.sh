@@ -61,6 +61,7 @@ make -C "$root" DL_DIR="$dl" defconfig
 for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	TARGET_ROOTFS_INITRAMFS TARGET_ROOTFS_INITRAMFS_SEPARATE \
 	TARGET_INITRAMFS_COMPRESSION_XZ TARGET_ROOTFS_SQUASHFS \
+	KERNEL_DEBUG_INFO_BTF KERNEL_CGROUP_BPF KERNEL_NET_NS \
 	PACKAGE_luci PACKAGE_luci-i18n-base-zh-cn; do
 	grep -Fxq "CONFIG_$option=y" "$root/.config" || {
 		echo "Missing CONFIG_$option after defconfig" >&2
