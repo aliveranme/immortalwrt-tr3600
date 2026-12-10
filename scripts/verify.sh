@@ -91,6 +91,19 @@ grep -Fq 'etc/rc.d/S99fan -> ../init.d/fan' "$tmp/fan-link" || {
 	exit 1
 }
 
+"$host/unsquashfs4" -cat "$tmp/root" lib/netifd/wireless/mac80211.sh |
+	cmp "$root/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh" -
+"$host/unsquashfs4" -cat "$tmp/root" usr/libexec/platform/packet-steering.sh |
+	cmp packages/tr3600-packet-steering/files/packet-steering.sh -
+for file in usr/share/rpcd/ucode/tr3600-wifi7 \
+	usr/share/rpcd/acl.d/luci-app-tr3600-mlo.json \
+	usr/share/luci/menu.d/luci-app-tr3600-mlo.json \
+	usr/lib/lua/luci/i18n/tr3600-mlo.zh-cn.lmo \
+	www/luci-static/resources/view/network/wireless-mlo.js; do
+	"$host/unsquashfs4" -cat "$tmp/root" "$file" > "$tmp/packaged-file"
+	test -s "$tmp/packaged-file"
+done
+
 for artifact in "$image" "${recovery[0]}" "${manifests[0]}"; do
 	awk -v name="${artifact##*/}" 'substr($0, 67) == name {found=1} END {exit !found}' \
 		"$out/sha256sums" || {
@@ -102,6 +115,7 @@ for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
 	kmod-hwmon-pwmfan kmod-usb3 kmod-usb-storage kmod-usb-storage-uas \
 	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 block-mount usbutils ethtool \
 	pciutils luci luci-i18n-base-zh-cn wpad-openssl wifi-scripts iw-full \
+	luci-app-tr3600-mlo luci-i18n-tr3600-mlo-zh-cn tr3600-packet-steering \
 	kmod-sched-core kmod-sched-bpf kmod-veth kmod-nft-queue \
 	kmod-dummy kmod-inet-diag kmod-nft-socket kmod-nft-tproxy kmod-tun \
 	kmod-sched-cake kmod-ifb kmod-ipt-ipopt kmod-nft-compat; do

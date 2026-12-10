@@ -24,10 +24,13 @@ jobs:
         run: git submodule update --init --depth 1
 
       - name: Show source pin
+        id: source
         run: |
           . ./upstream.conf
           echo "project: $(git rev-parse HEAD)"
-          echo "source:  $(git -C source rev-parse HEAD)"
+          revision=$(git -C source rev-parse HEAD)
+          echo "source:  $revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
           git -C source log -1 --format='%h %s'
           echo "base:    $IMMORTALWRT_COMMIT"
 
@@ -38,10 +41,11 @@ jobs:
         run: bash tests/run-all.sh
 
       - name: Restore download cache
+        id: download-cache
         uses: actions/cache/restore@v4
         with:
           path: source/dl
-          key: dl-${{ runner.os }}-${{ github.run_id }}
+          key: dl-${{ runner.os }}-${{ steps.source.outputs.revision }}-${{ hashFiles('configs/tr3600.config', 'feeds.conf') }}
           restore-keys: dl-${{ runner.os }}-
 
       - name: Build
@@ -51,11 +55,11 @@ jobs:
         run: bash scripts/verify.sh source firmware
 
       - name: Save download cache
-        if: always()
+        if: success() && steps.download-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: source/dl
-          key: dl-${{ runner.os }}-${{ github.run_id }}
+          key: ${{ steps.download-cache.outputs.cache-primary-key }}
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
