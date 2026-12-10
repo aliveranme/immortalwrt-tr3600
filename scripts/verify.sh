@@ -103,6 +103,7 @@ for package in mt7987-2p5g-phy-firmware kmod-mt7990-firmware kmod-mt7996e \
 	kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 block-mount usbutils ethtool \
 	pciutils luci luci-i18n-base-zh-cn wpad-openssl wifi-scripts iw-full \
 	kmod-sched-core kmod-sched-bpf kmod-veth kmod-nft-queue \
+	kmod-dummy kmod-inet-diag kmod-nft-socket kmod-nft-tproxy kmod-tun \
 	kmod-sched-cake kmod-ifb kmod-ipt-ipopt kmod-nft-compat; do
 	grep -Eq "^${package}([[:space:]]|$)" "${manifests[0]}" || {
 		echo "Missing package in firmware: $package" >&2

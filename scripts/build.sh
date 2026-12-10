@@ -66,8 +66,11 @@ for option in TARGET_mediatek_filogic_DEVICE_cudy_tr3600-v1 \
 	DRIVER_11BE_SUPPORT WIFI_SCRIPTS_UCODE PACKAGE_wpad-openssl PACKAGE_iw-full \
 	KERNEL_DEBUG_INFO KERNEL_DEBUG_INFO_BTF \
 	PACKAGE_kmod-sched-core PACKAGE_kmod-sched-bpf PACKAGE_kmod-veth \
-	PACKAGE_kmod-nft-queue PACKAGE_kmod-sched-cake PACKAGE_kmod-ifb \
-	PACKAGE_kmod-ipt-ipopt PACKAGE_kmod-nft-compat; do
+	PACKAGE_kmod-nft-queue \
+	PACKAGE_kmod-dummy PACKAGE_kmod-inet-diag PACKAGE_kmod-nft-socket \
+	PACKAGE_kmod-nft-tproxy PACKAGE_kmod-tun \
+	PACKAGE_kmod-sched-cake PACKAGE_kmod-ifb PACKAGE_kmod-ipt-ipopt \
+	PACKAGE_kmod-nft-compat; do
 	grep -Fxq "CONFIG_$option=y" "$root/.config" || {
 		echo "Missing CONFIG_$option after defconfig" >&2
 		exit 1
