@@ -1,16 +1,24 @@
+.build-image: &build-image
+  dockerfile: .cnb/Dockerfile
+  by:
+    - scripts/install-build-deps.sh
+
 $:
   vscode:
     - name: TR3600 development
       runner:
         tags: cnb:arch:amd64
         cpus: 32
+      docker:
+        build:
+          <<: *build-image
+          buildArgs:
+            BASE_IMAGE: cnbcool/default-dev-env:latest
       services:
         - vscode
       stages:
         - name: Initialize TR3600 sources
           script: git submodule update --init --depth 1
-        - name: Install OpenWrt build dependencies
-          script: bash scripts/install-build-deps.sh
         - name: Open development environment
           type: vscode:go
 
@@ -18,16 +26,14 @@ main:
   push:
     - name: TR3600 regressions
       runner:
+        tags: cnb:arch:amd64
         cpus: 2
       docker:
-        image: ubuntu:24.04
+        build: *build-image
       stages:
         - name: Test TR3600 sources
           script: |
             set -eu
-            apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              busybox ca-certificates cpio device-tree-compiler git python3 u-boot-tools xz-utils
             git submodule update --init --depth 1
             bash tests/run-all.sh
 
@@ -38,12 +44,10 @@ main:
         tags: cnb:arch:amd64
         cpus: 16
       docker:
-        image: ubuntu:24.04
+        build: *build-image
         volumes:
           - /var/cache/openwrt:copy-on-write
       stages:
-        - name: Install OpenWrt build dependencies
-          script: bash scripts/install-build-deps.sh
         - name: Build and verify the firmware
           timeout: 4h
           script: |
